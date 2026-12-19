@@ -179,7 +179,12 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
-# ローカル環境設定とmacOSの生成ファイル
+
+# Local settings and secrets for KijiOru
+.DS_Store
 .env.*
 !.env.example
-.DS_Store
+.streamlit/secrets.toml
+secrets.toml
+*.pem
+*.key

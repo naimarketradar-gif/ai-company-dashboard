@@ -1,3 +1,106 @@
-# ai-company-dashboard
-海外AI企業の公式発表を収集・整理するダッシュボード
-海外AI企業の公式発表を一か所に集め、新モデルの公開や製品・APIのアップデートなど、主要な動向を日本語で把握できるようにする。発表ごとに一次情報へのリンクを付け、気になるニュースの詳細を公式サイトで確認できるダッシュボードを目指す。
+# KijiOru（キジオル）
+
+海外AI企業の公式発表を日本語で閲覧できる、個人開発の非公式Webアプリです。新モデルや製品・APIの更新などの動向を一覧表示し、各社の一次情報へのリンクから詳細を確認できます。Python、Streamlit、pandasを使い、CSVで管理しているニュースを表示します。アプリの利用に有料APIやAPIキーは不要です。
+
+KijiOruは「記事を織る」という意味を込めた名称です。2026年12月19日にWeb検索と[J-PlatPat](https://www.j-platpat.inpit.go.jp/t0100)（出願・登録情報）で英字・カタカナ・ひらがなの同名を調査し、同一商標は検索結果0件でした。カタカナの称呼類似検索も行い、ソフトウェア・情報提供に関連する区分の結果を確認しました。検索結果は商標登録や将来の権利侵害がないことを保証するものではありません。
+
+## できること
+
+- 発表日の新しい順にニュースを読む
+- 企業名、カテゴリ、キーワードで絞り込む
+- 公式発表をもとに作成した日本語タイトルと要約を確認する
+- 公式発表へのリンクを開く
+- 有効な登録ニュース数と企業数を確認する
+
+## macOSでの起動方法
+
+ターミナルで、このREADMEがある `ai-company-dashboard` フォルダに移動してください。GitHubから取得した場合は、クローン先のフォルダを使用します。
+
+初回だけ、仮想環境を作成してライブラリをインストールします（動作確認に使用したPythonは3.13です）。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+2回目以降は仮想環境を有効にするところから始められます。
+
+```bash
+source .venv/bin/activate
+python -m streamlit run app.py
+```
+
+ブラウザで `http://localhost:8501` を開いてください。終了するときはターミナルで `Control + C` を押します。
+
+## ニュースの追加方法
+
+`data/news.csv` に、公式サイトで確認した発表を1行ずつ追記します。UTF-8で保存してください。初期データはOpenAI、Anthropic、NVIDIAの公式発表9件です。2026年12月19日に記事名・発表日・要約の内容を公式ページと照合しました。日本語タイトルと要約は、発表時点の事実をもとに生成AIの支援を受けて独自の文章で整理しています。
+
+| 列名 | 入力方法 |
+| --- | --- |
+| 企業 | 発表元の企業名 |
+| 発表日 | `YYYY-MM-DD` の形式 |
+| カテゴリ | AIモデル、AIインフラ、ローカルAIなど |
+| 日本語タイトル | 発表内容を日本語で簡潔に表した見出し |
+| 日本語要約 | 公式発表の内容を日本語で要約 |
+| 公式URL | 企業に対応する公式発表ページの正規HTTPS URL |
+
+6列はすべて必須です。本文中に半角カンマや改行があるときは、その項目全体を二重引用符で囲みます。空欄・不正な日付・許可されていないURLがある行は警告とともに除外します。CSVの形式が壊れている場合やデータがない場合は案内メッセージを表示します。
+
+偽の公式サイトへの誘導を防ぐため、現在のURL許可範囲は `openai.com/index/`、`www.anthropic.com/news/`、`nvidianews.nvidia.com/news/` の記事URLです。HTTPSのみ、英数字・ハイフン・アンダースコアの記事名のみを受け付け、クエリやフラグメントを外した正規URLを登録してください。新しい企業や公式サイトを追加するときは、確認したドメインと掲載先を `news_data.py` の `OFFICIAL_SOURCES` に追加します。URLの形式・掲載先を自動検査し、内容やリンクの有効性は登録時に公式サイトで確認します。
+
+絞り込みは複数の条件を組み合わせられます。キーワードは企業、カテゴリ、日本語タイトル、日本語要約から検索します。英文字の大小を区別せず、空白で複数の単語を入力した場合はすべての単語を含むニュースを表示します。検索語は120文字までで、登録数は絞り込み前の件数です。
+
+### 掲載内容の管理方針
+
+- 公式発表の事実を確認し、自分の言葉で短くまとめます。記事全文、原文タイトル、企業ロゴ、記事の写真や図表は公開データに含めません。
+- 発表日と公式URLを必ず記録します。企業が公表する将来予測や性能値を、実現済みの事実として扱わないようにします。
+- 利用条件は[OpenAI](https://openai.com/policies/terms-of-use/)、[Anthropic](https://www.anthropic.com/legal)、[NVIDIA](https://www.nvidia.com/en-us/about-nvidia/terms-of-service/)の公式サイトで確認します。外部資料の転載や自動取得を導入する場合は、事前に許諾・利用規約を確認します。
+- 著作権の基本的な考え方は[文化庁の解説](https://www.bunka.go.jp/seisaku/chosakuken/seidokaisetsu/chosakukensha_fumei/)を参照してください。
+
+## 利用上の注意・プライバシー・お問い合わせ
+
+本サイトは学習・情報提供を目的とした独立した非公式サイトです。掲載企業による運営・承認・協賛・提携はありません。企業名・製品名の権利は各権利者に帰属します。最新情報や正確な条件は各公式発表を参照してください。掲載内容は投資助言や売買の推奨を目的とするものではありません。
+
+会員登録、アプリによる検索語・個人情報の保存、独自のアクセス解析は実装していません。Streamlit Community Cloudで公開する場合は、同サービスが[閲覧状況の集計](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/app-analytics)を行います。[Streamlitのプライバシーポリシー](https://streamlit.io/privacy-policy)もご確認ください。検索欄や公開の問い合わせ欄に秘密情報・個人情報を書き込まないでください。
+
+掲載情報の誤りや権利に関する連絡は[GitHub Issues](https://github.com/naimarketradar-gif/ai-company-dashboard/issues)で受け付ける方針です。脆弱性の詳細は [SECURITY.md](SECURITY.md) に従い、公開のIssueに投稿しないでください。
+
+## ファイル構成
+
+| ファイル | 役割 |
+| --- | --- |
+| `app.py` | Streamlitの画面、入力、ニュースカード、集計表示 |
+| `news_data.py` | CSVの読み込み、入力チェック、並べ替え、検索 |
+| `data/news.csv` | 公式発表のデータ |
+| `requirements.txt` | 必要なPythonライブラリと動作確認済みのバージョン |
+| `.streamlit/config.toml` | 画面の配色などの設定 |
+| `.gitignore` | 仮想環境、秘密情報、キャッシュなどをGitの管理対象から外す設定 |
+| `tests/` | データ処理と画面の動作を自動確認するテスト |
+| `SECURITY.md` | セキュリティに関する連絡方法と公開前の確認方法 |
+
+## テスト
+
+仮想環境を有効にした状態で実行します。
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+CSVの読み込み、日付の並べ替え、検索、入力不備、ニュースが空の場合、画面での絞り込み、偽装URLやマークアップの無効化などを確認します。テスト用データは一時ファイルで使用します。
+
+## GitHubで管理するとき
+
+`.venv` や `.env`、`.streamlit/secrets.toml` などの秘密情報は `.gitignore` で除外しています。公開前に `git status --short` で対象ファイルを確認してください。アプリの起動にAPIキーや秘密情報は必要ありません。
+
+## Streamlit Community Cloudで公開する場合
+
+[Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud)では無料で公開できます。公開前に以下を確認します。
+
+- 公開予定のGitHubブランチに秘密情報や私的なファイルが含まれていないことを確認します。GitHub上の最新変更と手元の変更を同期してから公開します。
+- デプロイ設定でPython 3.13（ローカルの動作確認に使用したバージョン）を選択し、クラウド上でも起動確認を行います。[設定方法](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)
+- 公開アプリはリンクを知った人以外にも、検索エンジンから見つかる場合があります。GitHub Issuesが有効でログアウト時にも表示できること、非公開の脆弱性報告窓口が利用できることを確認してから共有設定を公開にします。[共有設定](https://docs.streamlit.io/deploy/streamlit-community-cloud/share-your-app)・[検索エンジンへの掲載](https://docs.streamlit.io/deploy/streamlit-community-cloud/share-your-app/indexability)
+- Streamlitの閲覧状況の集計やログはホスティングサービスの機能です。特にワークスペースの参加者間ではアカウント情報を見られる場合があるため、公開目的に不要な権限を付与しないようにします。[閲覧状況の集計](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/app-analytics)
+- 無料枠には資源の制限があり、混雑で利用できなくなる場合があります。一定時間アクセスがないと休止する可能性もあります。[資源制限と休止](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)
+- GitHubアカウントを保護し、必要なリポジトリへの権限だけを許可します。CSV・ライブラリ更新後は再テストし、掲載内容と依存関係を定期的に見直します。[セキュリティの考え方](https://docs.streamlit.io/deploy/streamlit-community-cloud/get-started/trust-and-security)
