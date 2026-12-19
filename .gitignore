@@ -179,3 +179,7 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# ローカル環境設定とmacOSの生成ファイル
+.env.*
+!.env.example
+.DS_Store
