@@ -1,0 +1,10 @@
+企業,発表日,カテゴリ,日本語タイトル,日本語要約,公式URL
+OpenAI,2025-12-11,AIモデル,業務向けモデル GPT-5.2の発表,OpenAIは資料や表の作成、コード作成など複数工程を伴う業務での支援を用途として挙げた。,https://openai.com/index/introducing-gpt-5-2/
+OpenAI,2026-03-05,AIモデル,GPT-5.4の提供を開始,OpenAIは推論機能やプログラム作成を強化し、文書・表計算などの業務にも対応するモデルを発表した。,https://openai.com/index/introducing-gpt-5-4/
+OpenAI,2026-04-23,AIモデル,複雑な業務に対応するGPT-5.5の発表,OpenAIは複数の工程を伴うコーディング・調査・情報分析に活用できると説明した。,https://openai.com/index/introducing-gpt-5-5/
+Anthropic,2026-02-05,AIモデル,開発作業を強化したClaude Opus 4.6,コードのレビューや修正に加え、大規模な開発環境での作業を改善したと発表。長文入力への対応もベータ版で拡大した。,https://www.anthropic.com/news/claude-opus-4-6
+Anthropic,2026-02-17,AIモデル,Claude Sonnet 4.6の提供を開始,プログラム作成、画面操作、長い文脈を使った推論などの能力向上を報告した。,https://www.anthropic.com/news/claude-sonnet-4-6
+Anthropic,2026-04-16,AIモデル,Claude Opus 4.7の発表,同社は難しい開発作業への対応力を改善し、以前より高解像度の画像処理に対応したと説明した。,https://www.anthropic.com/news/claude-opus-4-7
+NVIDIA,2025-03-18,AIインフラ,AI向けBlackwell Ultraプラットフォーム,GB300 NVL72やHGX B300 NVL16を含むAIシステムを発表。学習から推論までを想定した設計として紹介した。,https://nvidianews.nvidia.com/news/nvidia-blackwell-ultra-ai-factory-platform-paves-way-for-age-of-ai-reasoning
+NVIDIA,2025-10-13,ローカルAI,DGX Sparkの出荷開始を発表,小型AI開発機の出荷開始を案内。ローカルでのモデル推論や微調整が用途として挙げられている。,https://nvidianews.nvidia.com/news/nvidia-dgx-spark-arrives-for-worlds-ai-developers
+NVIDIA,2026-01-05,AIインフラ,次世代AI基盤Rubinを発表,新しいCPUやGPUなどを組み合わせた基盤を発表。NVIDIAは大規模AIの推論コスト削減を見込むと説明した。,https://nvidianews.nvidia.com/news/rubin-platform-ai-supercomputer
