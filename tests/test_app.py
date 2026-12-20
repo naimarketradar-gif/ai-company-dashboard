@@ -7,7 +7,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from app import CONTACT_URL, escape_markdown
-from news_data import MAX_KEYWORD_LENGTH, NEWS_COLUMNS, load_news
+from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, NEWS_COLUMNS, load_news
 
 
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
@@ -54,6 +54,19 @@ class AppTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertEqual(len(app.get("link_button")), 0)
             self.assertIn("一致するニュースがありません", app.info[0].value)
+
+    def test_deepmind_and_importance_display(self):
+        url = "https://blog.google/innovation-and-ai/models-and-research/gemini-models/test-page/"
+        rows = [["Google DeepMind", "2026-12-18", "AIモデル", "テスト Gemini", "テスト要約", url, "5", "個人用メモ"]]
+        pd.DataFrame(rows, columns=[*NEWS_COLUMNS, IMPORTANCE_COLUMN, "考察"]).to_csv(self.path, index=False)
+        with patch("news_data.load_news", return_value=load_news(self.path)):
+            app = AppTest.from_file(APP_PATH).run()
+            app.selectbox[0].select("Google DeepMind").run()
+            app.text_input[0].input("gemini").run()
+        self.assertFalse(app.exception)
+        self.assertEqual([link.proto.url for link in app.get("link_button")], [url])
+        self.assertTrue(any("重要度（編集上の目安） 5/5" in caption.value for caption in app.caption))
+        self.assertFalse(any("個人用メモ" in paragraph.value for paragraph in app.markdown))
 
     def test_empty_screen(self):
         pd.DataFrame(columns=NEWS_COLUMNS).to_csv(self.path, index=False)

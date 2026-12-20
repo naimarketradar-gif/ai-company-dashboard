@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from news_data import MAX_KEYWORD_LENGTH, NEWS_COLUMNS, filter_news, is_valid_url, load_news
+from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, NEWS_COLUMNS, filter_news, is_valid_url, load_news
 
 
 # テスト専用の架空データ。実際のdata/news.csvには追加しない。
@@ -77,12 +77,30 @@ class NewsDataTests(unittest.TestCase):
         self.assertEqual(messages, [])
         self.assertNotIn("原文タイトル", news.columns)
         self.assertTrue(filter_news(news, keyword="旧形式の原文タイトル").empty)
+        self.assertEqual(news.iloc[0][IMPORTANCE_COLUMN], "")
+
+    def test_importance_and_private_columns(self):
+        columns = [*NEWS_COLUMNS, IMPORTANCE_COLUMN, "考察"]
+        self.write_csv([
+            TEST_ROWS[0] + ["5", "個人用メモ"],
+            TEST_ROWS[1] + ["6", ""],
+            TEST_ROWS[2] + ["2.5", ""],
+            TEST_ROWS[1] + ["", ""],
+        ], columns)
+        news, messages = load_news(self.path)
+        self.assertEqual(news[IMPORTANCE_COLUMN].tolist(), ["", "5"])
+        self.assertNotIn("考察", news.columns)
+        self.assertIn("2件", messages[0])
 
     def test_only_company_official_article_urls_are_allowed(self):
         good_urls = [
             ("https://openai.com/index/test-page/", "OpenAI"),
             ("https://www.anthropic.com/news/test-page", "Anthropic"),
             ("https://nvidianews.nvidia.com/news/test-page", "NVIDIA"),
+            ("https://blogs.nvidia.com/blog/test-page/", "NVIDIA"),
+            ("https://www.anthropic.com/conjectures", "Anthropic"),
+            ("https://deepmind.google/blog/test-page/", "Google DeepMind"),
+            ("https://blog.google/innovation-and-ai/models-and-research/gemini-models/test-page/", "Google DeepMind"),
         ]
         for url, company in good_urls:
             with self.subTest(url=url):
@@ -105,6 +123,15 @@ class NewsDataTests(unittest.TestCase):
             ("https://www.anthropic.com/news/test", "OpenAI"),
             ("https://example.com/news/test", "未登録企業"),
             ("https://openai.com/index/test/\n", "OpenAI"),
+            ("https://blogs.nvidia.com.example.com/blog/test-page/", "NVIDIA"),
+            ("https://www.anthropic.com/conjectures/other", "Anthropic"),
+            ("https://www.anthropic.com/conjectures?redirect=https://example.com", "Anthropic"),
+            ("https://blogs.nvidia.com/blog/test-page/?", "NVIDIA"),
+            ("https://deepmind.google/blog/test-page/#", "Google DeepMind"),
+            ("https://blog.google/innovation-and-ai/models-and-research/gemini-models/test-page/", "NVIDIA"),
+            ("https://blog.google.evil.example/innovation-and-ai/models-and-research/gemini-models/test-page/", "Google DeepMind"),
+            ("https://blog.google/innovation-and-ai/models-and-research/gemini-models/%2e%2e/", "Google DeepMind"),
+            ("https://blog.google/products/test-page/", "Google DeepMind"),
         ]
         for url, company in bad_urls:
             with self.subTest(url=url, company=company):
