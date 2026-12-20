@@ -23,10 +23,15 @@ COMPANY = "OpenAI"
 CANDIDATE_COLUMNS = ["企業", "公開日時（UTC）", "原文タイトル", "公式URL"]
 MAX_ARTICLES = 30
 MAX_FEED_BYTES = 5 * 1024 * 1024
+# OpenAI公式RSSの取得に関する許可を確認するまで、通信を停止する。
+RSS_AUTO_FETCH_ENABLED = False
 
 
 def fetch_rss() -> bytes:
     """公開RSSを1回だけ取得する。通信エラーや大きすぎる応答では中断する。"""
+    if not RSS_AUTO_FETCH_ENABLED:
+        raise ValueError("RSS自動取得は停止中です。")
+
     headers = {
         "User-Agent": "KijiOru/1.0 (personal RSS reader)",
         "Accept": "application/rss+xml, application/xml, text/xml",
@@ -153,6 +158,10 @@ def save_candidates(
 
 
 def main() -> int:
+    if not RSS_AUTO_FETCH_ENABLED:
+        print("RSS自動取得は停止中です。公式記事を手動で確認した場合は python manual_news.py を使用してください。")
+        return 0
+
     try:
         articles = parse_rss(fetch_rss())
         added, total = save_candidates(articles)

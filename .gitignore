@@ -193,3 +193,8 @@ secrets.toml
 /data/rss_candidates.csv
 /data/.rss_candidates.lock
 /data/.rss-candidates-*/
+
+# 手動で確認した記事候補もローカルに保存
+/data/manual_candidates.csv
+/data/.manual_candidates.lock
+/data/.manual-candidates-*/

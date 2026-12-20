@@ -56,30 +56,32 @@ python -m streamlit run app.py
 
 最初は発表日の新しい順で、最新ニュースが先頭に表示されます。「並び替え」で重要度の高い順に切り替えられます。同じ重要度の記事は新しい順になり、重要度が未設定の記事は最後に表示されます。
 
-### RSSからニュース候補を収集する
+### 公式ニュース候補を手動で登録する
 
-RSSは、サイトが記事のタイトル・URL・公開日時などをXMLという構造化された形式で配信する仕組みです。OpenAIの[公式RSS](https://openai.com/news/rss.xml)を読み取る収集スクリプトを用意しています。
+[OpenAIの利用規約](https://openai.com/ja-JP/policies/terms-of-use/)にはサービスのデータの自動抽出に関する制限があります。公式RSSへの適用範囲と許可を確認できるまで、`collect_news.py` のRSS自動取得設定を停止しています。収集済みの `data/rss_candidates.csv` はローカルの参照資料です。
 
-Macのターミナルでアプリのフォルダに移動し、初回は収集用ライブラリをインストールします。使用料やAPIキーは不要です。
+代替の方法として、次の公式ニュースページをブラウザで閲覧し、記事を自分で確認します。
+
+- [OpenAI](https://openai.com/news/)
+- [Anthropic](https://www.anthropic.com/news)
+- [NVIDIA](https://nvidianews.nvidia.com/)
+- [Google DeepMind](https://deepmind.google/blog/)
+
+Macのターミナルでアプリのフォルダに移動し、次のコマンドを実行します。アプリの基本ライブラリ（requirements.txt）がインストールされていれば使えます。
 
 ```bash
 source .venv/bin/activate
-python -m pip install -r requirements-collector.txt
+python manual_news.py
 ```
 
-ニュースを確認したいときに次のコマンドを実行します。
+確認した企業名、記事の発表日、自分の言葉で作った日本語タイトル、公式URLを順に入力します。
 
-```bash
-python collect_news.py
-```
+- 入力した情報を `data/manual_candidates.csv` に保存します。日付・公式URL・数式として扱われる記号・URLの重複を確認します。
+- 公開済みの `data/news.csv` と手動候補を照合します。以前のRSS候補も、公式ページを自分で確認した後に手動候補へ登録できます。
+- 手動候補CSVもGitHubの公開対象から除外しています。公開前にカテゴリ・日本語要約・重要度を確認して `data/news.csv` に登録します。
+- 手動登録スクリプトはローカルCSVを処理するだけなので、APIキーや追加の有料サービスは必要ありません。
 
-- 最新の公式記事から最大30件を候補とし、タイトル・URL・公開日時（UTC）を `data/rss_candidates.csv` に保存します。
-- 公開済みの `data/news.csv` と収集済みの候補を照合し、同じURLや末尾スラッシュの違いだけのURLは追加しません。公開用CSVは読み込み専用で扱います。
-- 候補CSVは原文の記録用で、GitHubの公開対象から除外しています。
-- 候補から記事を選び、公式ページで内容を確認して日本語タイトル・要約を作成し、公開用CSVに登録します。候補記事の自動公開は行いません。
-- このスクリプトはMacで手動実行する独立したコマンドです。Streamlitのページ閲覧時には起動しません。
-
-公式RSSのみを個人の学習用に限定して利用します。[OpenAIの利用規約](https://openai.com/policies/terms-of-use/)にはサービスのデータの自動抽出に関する制限があります。RSSの提供は記事の自由な転載を許諾するものではないため、記事本文・画像の取得や転載は避け、取得・公開範囲を拡大する前に利用条件と必要な許諾を確認してください。通信エラーや制限が生じた場合は取得を中断します。
+RSSは、サイトが記事情報をXMLで配信する仕組みです。過去に作成したRSS解析コードは学習・検証用に保持しています。`python collect_news.py` を実行すると停止メッセージを表示して終了します。公式な許可を確認できた場合にのみ再開を検討します。
 
 ### 掲載内容の管理方針
 
@@ -102,7 +104,8 @@ python collect_news.py
 | --- | --- |
 | `app.py` | Streamlitの画面、入力、ニュースカード、集計表示 |
 | `news_data.py` | CSVの読み込み、入力チェック、並べ替え、検索 |
-| `collect_news.py` | OpenAIのRSSから記事候補を取得し、URLの重複を確認して保存する |
+| `collect_news.py` | RSS解析と重複確認（現在、自動取得は停止中） |
+| `manual_news.py` | 手動で確認したニュース情報をローカルの候補CSVに登録する |
 | `data/news.csv` | 公式発表のデータ |
 | `requirements.txt` | 必要なPythonライブラリと動作確認済みのバージョン |
 | `requirements-collector.txt` | ローカルのニュース収集・収集テストに必要なライブラリ |
@@ -120,7 +123,7 @@ python -m pip install -r requirements-collector.txt
 python -m unittest discover -s tests -v
 ```
 
-CSVの読み込み、日付の並べ替え、検索、入力不備、ニュースが空の場合、画面での絞り込み、偽装URLやマークアップの無効化、RSSの解析、重複の防止、通信エラー時の中断などを確認します。自動テストは架空のRSSと一時ファイルを使用します。
+CSVの読み込み、日付の並べ替え、検索、入力不備、ニュースが空の場合、画面での絞り込み、偽装URLやマークアップの無効化、RSSの停止・解析、手動登録、重複の防止、通信エラー時の中断などを確認します。自動テストは架空のRSSと一時ファイルを使用します。
 
 ## GitHubで管理するとき
 
