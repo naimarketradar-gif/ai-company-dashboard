@@ -188,3 +188,8 @@ cython_debug/
 secrets.toml
 *.pem
 *.key
+
+# RSS収集結果は学習用のローカルデータ
+/data/rss_candidates.csv
+/data/.rss_candidates.lock
+/data/.rss-candidates-*/
