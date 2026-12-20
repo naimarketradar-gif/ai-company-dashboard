@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, NEWS_COLUMNS, filter_news, is_valid_url, load_news
+from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, NEWS_COLUMNS, filter_news, is_valid_url, load_news, sort_news
 
 
 # テスト専用の架空データ。実際のdata/news.csvには追加しない。
@@ -91,6 +91,27 @@ class NewsDataTests(unittest.TestCase):
         self.assertEqual(news[IMPORTANCE_COLUMN].tolist(), ["", "5"])
         self.assertNotIn("考察", news.columns)
         self.assertIn("2件", messages[0])
+
+    def test_importance_filter_and_sort(self):
+        newer_unrated = ["OpenAI", "2026-04-01", "AIモデル", "未設定", "推論", "https://openai.com/index/test-unrated/"]
+        self.write_csv([
+            TEST_ROWS[0] + ["5"],
+            TEST_ROWS[1] + ["2"],
+            TEST_ROWS[2] + ["5"],
+            newer_unrated + [""],
+        ], [*NEWS_COLUMNS, IMPORTANCE_COLUMN])
+        news, messages = load_news(self.path)
+        self.assertEqual(messages, [])
+        self.assertEqual(len(filter_news(news, importance="5")), 2)
+        self.assertEqual(len(filter_news(news, company="OpenAI", category="AIモデル", keyword="コーディング", importance="5")), 1)
+        self.assertEqual(len(filter_news(news, importance="")), 1)
+        self.assertTrue(filter_news(news, importance="1").empty)
+        self.assertEqual(sort_news(news, by_importance=True)["日本語タイトル"].tolist(), [
+            "テスト GPT-2", "テスト GPT-1", "テスト GPU", "未設定",
+        ])
+        self.assertEqual(sort_news(sort_news(news, by_importance=True))["日本語タイトル"].tolist(), [
+            "未設定", "テスト GPU", "テスト GPT-2", "テスト GPT-1",
+        ])
 
     def test_only_company_official_article_urls_are_allowed(self):
         good_urls = [

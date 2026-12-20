@@ -68,6 +68,30 @@ class AppTests(unittest.TestCase):
         self.assertTrue(any("重要度（編集上の目安） 5/5" in caption.value for caption in app.caption))
         self.assertFalse(any("個人用メモ" in paragraph.value for paragraph in app.markdown))
 
+    def test_importance_filter_and_sort_controls(self):
+        rows = [
+            ["OpenAI", "2026-01-01", "AIモデル", "重要モデル", "推論", "https://openai.com/index/test-model/", "5"],
+            ["NVIDIA", "2026-02-01", "AIインフラ", "新しい基盤", "学習", "https://nvidianews.nvidia.com/news/test-gpu", "3"],
+            ["OpenAI", "2026-03-01", "AIモデル", "重要度未設定", "推論", "https://openai.com/index/test-unrated/", ""],
+        ]
+        pd.DataFrame(rows, columns=[*NEWS_COLUMNS, IMPORTANCE_COLUMN]).to_csv(self.path, index=False)
+        with patch("news_data.load_news", return_value=load_news(self.path)):
+            app = AppTest.from_file(APP_PATH).run()
+            self.assertEqual([item.value for item in app.subheader[1:]], ["重要度未設定", "新しい基盤", "重要モデル"])
+            app.selectbox[3].select("重要度の高い順").run()
+            self.assertEqual([item.value for item in app.subheader[1:]], ["重要モデル", "新しい基盤", "重要度未設定"])
+            self.assertTrue(any("重要度の高い順" in caption.value for caption in app.caption))
+            app.selectbox[2].select("5").run()
+            self.assertEqual([item.value for item in app.subheader[1:]], ["重要モデル"])
+            app.selectbox[0].select("NVIDIA").run()
+            self.assertTrue(app.info)
+            self.assertEqual(len(app.get("link_button")), 0)
+            app.selectbox[0].select(None).run()
+            app.selectbox[2].select("").run()
+            self.assertEqual([item.value for item in app.subheader[1:]], ["重要度未設定"])
+            self.assertEqual([metric.value for metric in app.metric], ["3 件", "2 社"])
+        self.assertFalse(app.exception)
+
     def test_empty_screen(self):
         pd.DataFrame(columns=NEWS_COLUMNS).to_csv(self.path, index=False)
         with patch("news_data.load_news", return_value=load_news(self.path)):
