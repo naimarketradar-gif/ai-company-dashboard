@@ -5,7 +5,7 @@ from string import punctuation
 
 import streamlit as st
 
-from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, filter_news, load_news
+from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, filter_news, load_news, sort_news
 
 
 # app.pyのあるディレクトリを基準にすると、起動場所が変わってもCSVを読める。
@@ -99,14 +99,23 @@ def main() -> None:
     category = category_column.selectbox(
         "カテゴリ", [None, *categories], format_func=lambda value: "すべて" if value is None else value
     )
+    importance_column, sort_column = st.columns(2)
+    importance_labels = {
+        None: "すべて", "5": "5/5", "4": "4/5", "3": "3/5", "2": "2/5", "1": "1/5", "": "未設定",
+    }
+    importance = importance_column.selectbox(
+        "重要度", list(importance_labels), format_func=importance_labels.__getitem__
+    )
+    sort_order = sort_column.selectbox("並び替え", ["発表日の新しい順", "重要度の高い順"])
     keyword = st.text_input(
         "キーワード検索", placeholder="例：GPT、推論、コーディング", max_chars=MAX_KEYWORD_LENGTH
     )
 
-    results = filter_news(news, company, category, keyword)
+    results = filter_news(news, company, category, keyword, importance)
+    results = sort_news(results, by_importance=sort_order == "重要度の高い順")
 
     st.divider()
-    st.caption(f"{len(results)}件を表示　｜　発表日の新しい順")
+    st.caption(f"{len(results)}件を表示　｜　{sort_order}")
 
     if results.empty:
         st.info("条件に一致するニュースがありません。絞り込みやキーワードを変更してください。")

@@ -1,4 +1,4 @@
-"""ニュースCSVの読み込み、入力チェック、絞り込みを担当する。"""
+"""ニュースCSVの読み込み、入力チェック、絞り込み、並べ替えを担当する。"""
 
 from pathlib import Path
 import re
@@ -103,7 +103,7 @@ def load_news(csv_path: Path) -> tuple[pd.DataFrame, list[str]]:
         )
 
     news["発表日"] = dates
-    news = news.loc[valid].sort_values("発表日", ascending=False, kind="stable")
+    news = sort_news(news.loc[valid])
     return news.reset_index(drop=True), messages
 
 
@@ -112,14 +112,17 @@ def filter_news(
     company: str | None = None,
     category: str | None = None,
     keyword: str = "",
+    importance: str | None = None,
 ) -> pd.DataFrame:
-    """企業・カテゴリ・キーワードの条件をすべて満たすニュースを返す。"""
+    """企業・カテゴリ・キーワード・重要度の条件をすべて満たすニュースを返す。"""
     results = news
 
     if company is not None:
         results = results[results["企業"] == company]
     if category is not None:
         results = results[results["カテゴリ"] == category]
+    if importance is not None:
+        results = results[results[IMPORTANCE_COLUMN] == importance]
 
     # 空白区切りの単語を1つずつ検索する。大小文字を区別せず、記号もそのまま検索する。
     for word in keyword[:MAX_KEYWORD_LENGTH].split():
@@ -129,3 +132,11 @@ def filter_news(
         results = results[matches]
 
     return results
+
+
+def sort_news(news: pd.DataFrame, by_importance: bool = False) -> pd.DataFrame:
+    """新しい順、または重要度が高い順にニュースを並べ替える。"""
+    if by_importance:
+        # 重要度は検証済みの1〜5の文字列。未設定の空文字列は末尾に並ぶ。
+        return news.sort_values([IMPORTANCE_COLUMN, "発表日"], ascending=False)
+    return news.sort_values("発表日", ascending=False, kind="stable")
