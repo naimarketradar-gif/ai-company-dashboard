@@ -5,14 +5,14 @@ from string import punctuation
 
 import streamlit as st
 
-from news_data import MAX_KEYWORD_LENGTH, filter_news, load_news
+from news_data import IMPORTANCE_COLUMN, MAX_KEYWORD_LENGTH, filter_news, load_news
 
 
 # app.pyのあるディレクトリを基準にすると、起動場所が変わってもCSVを読める。
 DATA_PATH = Path(__file__).resolve().parent / "data" / "news.csv"
 APP_NAME = "KijiOru"
 CONTACT_URL = "https://github.com/naimarketradar-gif/ai-company-dashboard/issues"
-COMPANY_COLORS = {"OpenAI": "blue", "Anthropic": "orange", "NVIDIA": "green"}
+COMPANY_COLORS = {"OpenAI": "blue", "Anthropic": "orange", "NVIDIA": "green", "Google DeepMind": "violet"}
 # CSVの文字列をMarkdownの命令として解釈させないための変換表。
 MARKDOWN_ESCAPES = str.maketrans({char: "\\" + char for char in punctuation})
 
@@ -28,6 +28,9 @@ def show_news_card(row) -> None:
     with st.container(border=True):
         st.badge(company, color=COMPANY_COLORS.get(company, "gray"))
         st.caption(f"{row['発表日']:%Y/%m/%d}　｜　{escape_markdown(row['カテゴリ'])}")
+        importance = row[IMPORTANCE_COLUMN]
+        if importance:
+            st.caption(f"重要度（編集上の目安） {importance}/5")
         st.subheader(escape_markdown(row["日本語タイトル"]), anchor=False)
         st.markdown(escape_markdown(row["日本語要約"]), unsafe_allow_html=False)
         st.link_button("公式発表を読む ↗", row["公式URL"])
@@ -43,6 +46,7 @@ def show_site_information() -> None:
             "各社の公式発表をもとに、生成AIの支援を受けて日本語の見出しと要約を作成しています。"
             "掲載情報は発表時点の内容であり、最新情報・正確な条件はリンク先でご確認ください。"
             "企業名・製品名に関する権利は各権利者に帰属します。"
+            "重要度は学習・情報収集の優先度を示す編集上の目安です。"
             "掲載内容は投資助言や売買の推奨を目的とするものではありません。"
         )
         st.markdown(

@@ -9,14 +9,23 @@ import pandas as pd
 
 REQUIRED_COLUMNS = ["企業", "発表日", "カテゴリ", "日本語タイトル", "日本語要約", "公式URL"]
 NEWS_COLUMNS = REQUIRED_COLUMNS.copy()
+IMPORTANCE_COLUMN = "重要度"
 SEARCH_COLUMNS = ["企業", "カテゴリ", "日本語タイトル", "日本語要約"]
 MAX_KEYWORD_LENGTH = 120
 
 # 各企業の公式発表ページだけを許可する。新しい企業を扱うときは出典を確認して追加する。
 OFFICIAL_SOURCES = {
-    "OpenAI": ("openai.com", "/index/"),
-    "Anthropic": ("www.anthropic.com", "/news/"),
-    "NVIDIA": ("nvidianews.nvidia.com", "/news/"),
+    "OpenAI": [("openai.com", "/index/")],
+    "Anthropic": [("www.anthropic.com", "/news/")],
+    "NVIDIA": [("nvidianews.nvidia.com", "/news/"), ("blogs.nvidia.com", "/blog/")],
+    "Google DeepMind": [
+        ("deepmind.google", "/blog/"),
+        ("blog.google", "/innovation-and-ai/models-and-research/gemini-models/"),
+    ],
+}
+# 公式記事が通常の記事一覧とは別の場所に掲載される場合は、そのURLだけを許可する。
+OFFICIAL_ARTICLE_URLS = {
+    "Anthropic": {"https://www.anthropic.com/conjectures"},
 }
 
 
@@ -24,19 +33,20 @@ def is_valid_url(url: str, company: str) -> bool:
     """企業に対応する公式サイトの、HTTPS記事URLだけを許可する。"""
     if company not in OFFICIAL_SOURCES:
         return False
-    if "\\" in url or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in url):
+    if any(char in url for char in "\\?#") or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in url):
         return False
 
-    host, prefix = OFFICIAL_SOURCES[company]
     try:
         parsed = urlsplit(url)
-        return (
-            parsed.scheme == "https"
-            and parsed.netloc.lower() == host
+        if parsed.scheme != "https":
+            return False
+        if url in OFFICIAL_ARTICLE_URLS.get(company, set()):
+            return True
+        return any(
+            parsed.netloc.lower() == host
             and parsed.path.startswith(prefix)
             and re.fullmatch(r"[A-Za-z0-9_-]+/?", parsed.path.removeprefix(prefix)) is not None
-            and not parsed.query
-            and not parsed.fragment
+            for host, prefix in OFFICIAL_SOURCES[company]
         )
     except ValueError:
         return False
@@ -44,7 +54,7 @@ def is_valid_url(url: str, company: str) -> bool:
 
 def load_news(csv_path: Path) -> tuple[pd.DataFrame, list[str]]:
     """正常なニュースと、画面に表示する入力チェックのメッセージを返す。"""
-    empty_news = pd.DataFrame(columns=NEWS_COLUMNS)
+    empty_news = pd.DataFrame(columns=[*NEWS_COLUMNS, IMPORTANCE_COLUMN])
 
     try:
         news = pd.read_csv(csv_path, encoding="utf-8-sig", dtype=str, keep_default_na=False)
@@ -67,11 +77,13 @@ def load_news(csv_path: Path) -> tuple[pd.DataFrame, list[str]]:
     if missing:
         return empty_news, [f"CSVに必要な列がありません（{'、'.join(missing)}）。"]
 
-    # 旧CSVに追加の列が含まれていても、公開用の6列だけを使用する。
-    news = news[NEWS_COLUMNS].copy()
+    # 重要度のない従来のCSVにも対応する。その他の追加列は表示しない。
+    if IMPORTANCE_COLUMN not in news.columns:
+        news[IMPORTANCE_COLUMN] = ""
+    news = news[[*NEWS_COLUMNS, IMPORTANCE_COLUMN]].copy()
     if news.empty:
         return empty_news, []
-    for column in NEWS_COLUMNS:
+    for column in news.columns:
         news[column] = news[column].fillna("").str.strip()
 
     # 空欄、存在しない日付、不正なURLがある行は除外する。
@@ -79,13 +91,14 @@ def load_news(csv_path: Path) -> tuple[pd.DataFrame, list[str]]:
     valid_dates = news["発表日"].str.fullmatch(r"\d{4}-\d{2}-\d{2}") & dates.notna()
     filled = news[REQUIRED_COLUMNS].ne("").all(axis=1)
     valid_urls = news.apply(lambda row: is_valid_url(row["公式URL"], row["企業"]), axis=1).astype(bool)
-    valid = filled & valid_dates & valid_urls
+    valid_importance = news[IMPORTANCE_COLUMN].str.fullmatch(r"[1-5]?")
+    valid = filled & valid_dates & valid_urls & valid_importance
 
     messages = []
     invalid_count = int((~valid).sum())
     if invalid_count:
         messages.append(
-            f"{invalid_count}件のデータに必須項目の空欄、日付、または公式URLの不備があり、"
+            f"{invalid_count}件のデータに必須項目の空欄、日付、公式URL、または重要度の不備があり、"
             "表示から除外しました。data/news.csv を確認してください。"
         )
 

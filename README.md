@@ -9,6 +9,7 @@ KijiOruは「記事を織る」という意味を込めた名称です。2026年
 - 発表日の新しい順にニュースを読む
 - 企業名、カテゴリ、キーワードで絞り込む
 - 公式発表をもとに作成した日本語タイトルと要約を確認する
+- 学習・情報収集の優先度の目安（重要度1〜5）を確認する
 - 公式発表へのリンクを開く
 - 有効な登録ニュース数と企業数を確認する
 
@@ -35,7 +36,7 @@ python -m streamlit run app.py
 
 ## ニュースの追加方法
 
-`data/news.csv` に、公式サイトで確認した発表を1行ずつ追記します。UTF-8で保存してください。初期データはOpenAI、Anthropic、NVIDIAの公式発表9件です。2026年12月19日に記事名・発表日・要約の内容を公式ページと照合しました。日本語タイトルと要約は、発表時点の事実をもとに生成AIの支援を受けて独自の文章で整理しています。
+`data/news.csv` に、公式サイトで確認した発表を1行ずつ追記します。UTF-8で保存してください。現在のデータはOpenAI、Anthropic、NVIDIA、Google DeepMindの公式発表18件です。日本語タイトルと要約は、発表時点の事実をもとに生成AIの支援を受けて独自の文章で整理しています。
 
 | 列名 | 入力方法 |
 | --- | --- |
@@ -45,10 +46,11 @@ python -m streamlit run app.py
 | 日本語タイトル | 発表内容を日本語で簡潔に表した見出し |
 | 日本語要約 | 公式発表の内容を日本語で要約 |
 | 公式URL | 企業に対応する公式発表ページの正規HTTPS URL |
+| 重要度（任意） | 1〜5の整数。情報収集の優先度として編集時に設定する |
 
-6列はすべて必須です。本文中に半角カンマや改行があるときは、その項目全体を二重引用符で囲みます。空欄・不正な日付・許可されていないURLがある行は警告とともに除外します。CSVの形式が壊れている場合やデータがない場合は案内メッセージを表示します。
+最初の6列は必須です。重要度は空欄でも構いません。目安は5が主要モデル・基盤・安全方針、4が重要な製品・研究発表、3が活用事例、2が限定的な更新、1が参考情報です。本文中に半角カンマや改行があるときは、その項目全体を二重引用符で囲みます。必須項目の空欄・不正な日付・許可されていないURL・不正な重要度がある行は警告とともに除外します。CSVの形式が壊れている場合やデータがない場合は案内メッセージを表示します。
 
-偽の公式サイトへの誘導を防ぐため、現在のURL許可範囲は `openai.com/index/`、`www.anthropic.com/news/`、`nvidianews.nvidia.com/news/` の記事URLです。HTTPSのみ、英数字・ハイフン・アンダースコアの記事名のみを受け付け、クエリやフラグメントを外した正規URLを登録してください。新しい企業や公式サイトを追加するときは、確認したドメインと掲載先を `news_data.py` の `OFFICIAL_SOURCES` に追加します。URLの形式・掲載先を自動検査し、内容やリンクの有効性は登録時に公式サイトで確認します。
+偽の公式サイトへの誘導を防ぐため、各社の公式記事の掲載先を限定しています。許可範囲は `openai.com/index/`、`www.anthropic.com/news/`、`nvidianews.nvidia.com/news/`、`blogs.nvidia.com/blog/`、`deepmind.google/blog/`、`blog.google/innovation-and-ai/models-and-research/gemini-models/` の記事URLと、Anthropicの公式記事 `https://www.anthropic.com/conjectures` です。HTTPSのみ、英数字・ハイフン・アンダースコアの記事名のみを受け付け、クエリやフラグメントを外した正規URLを登録してください。新しい企業や公式サイトを追加するときは、確認したドメインと掲載先を `news_data.py` に追加します。URLの形式・掲載先を自動検査し、内容やリンクの有効性は登録時に公式サイトで確認します。
 
 絞り込みは複数の条件を組み合わせられます。キーワードは企業、カテゴリ、日本語タイトル、日本語要約から検索します。英文字の大小を区別せず、空白で複数の単語を入力した場合はすべての単語を含むニュースを表示します。検索語は120文字までで、登録数は絞り込み前の件数です。
 
@@ -56,7 +58,7 @@ python -m streamlit run app.py
 
 - 公式発表の事実を確認し、自分の言葉で短くまとめます。記事全文、原文タイトル、企業ロゴ、記事の写真や図表は公開データに含めません。
 - 発表日と公式URLを必ず記録します。企業が公表する将来予測や性能値を、実現済みの事実として扱わないようにします。
-- 利用条件は[OpenAI](https://openai.com/policies/terms-of-use/)、[Anthropic](https://www.anthropic.com/legal)、[NVIDIA](https://www.nvidia.com/en-us/about-nvidia/terms-of-service/)の公式サイトで確認します。外部資料の転載や自動取得を導入する場合は、事前に許諾・利用規約を確認します。
+- 利用条件は[OpenAI](https://openai.com/policies/terms-of-use/)、[Anthropic](https://www.anthropic.com/legal)、[NVIDIA](https://www.nvidia.com/en-us/about-nvidia/terms-of-service/)、[Google](https://policies.google.com/terms)の公式サイトで確認します。外部資料の転載や自動取得を導入する場合は、事前に許諾・利用規約を確認します。
 - 著作権の基本的な考え方は[文化庁の解説](https://www.bunka.go.jp/seisaku/chosakuken/seidokaisetsu/chosakukensha_fumei/)を参照してください。
 
 ## 利用上の注意・プライバシー・お問い合わせ
