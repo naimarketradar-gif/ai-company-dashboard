@@ -11,6 +11,7 @@ from collect_news import (
     MAX_ARTICLES,
     RSS_URL,
     fetch_rss,
+    main,
     parse_rss,
     save_candidates,
 )
@@ -114,12 +115,20 @@ class CollectionTests(unittest.TestCase):
         response.__enter__.return_value = response
         for code in (302, 403, 429):
             response.status_code = code
-            with self.subTest(code=code), patch("collect_news.requests.get", return_value=response) as request:
+            with self.subTest(code=code), patch("collect_news.RSS_AUTO_FETCH_ENABLED", True), patch("collect_news.requests.get", return_value=response) as request:
                 with self.assertRaisesRegex(ValueError, str(code)):
                     fetch_rss()
                 request.assert_called_once()
                 self.assertEqual(request.call_args.args[0], RSS_URL)
                 self.assertFalse(request.call_args.kwargs["allow_redirects"])
+
+    def test_rss_is_paused_without_network_or_csv_writes(self):
+        with patch("collect_news.requests.get") as request, patch("collect_news.save_candidates") as save:
+            self.assertEqual(main(), 0)
+            with self.assertRaisesRegex(ValueError, "停止中"):
+                fetch_rss()
+            request.assert_not_called()
+            save.assert_not_called()
 
 
 if __name__ == "__main__":
