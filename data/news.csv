@@ -1,10 +1,19 @@
-企業,発表日,カテゴリ,日本語タイトル,日本語要約,公式URL
-OpenAI,2025-12-11,AIモデル,業務向けモデル GPT-5.2の発表,OpenAIは資料や表の作成、コード作成など複数工程を伴う業務での支援を用途として挙げた。,https://openai.com/index/introducing-gpt-5-2/
-OpenAI,2026-03-05,AIモデル,GPT-5.4の提供を開始,OpenAIは推論機能やプログラム作成を強化し、文書・表計算などの業務にも対応するモデルを発表した。,https://openai.com/index/introducing-gpt-5-4/
-OpenAI,2026-04-23,AIモデル,複雑な業務に対応するGPT-5.5の発表,OpenAIは複数の工程を伴うコーディング・調査・情報分析に活用できると説明した。,https://openai.com/index/introducing-gpt-5-5/
-Anthropic,2026-02-05,AIモデル,開発作業を強化したClaude Opus 4.6,コードのレビューや修正に加え、大規模な開発環境での作業を改善したと発表。長文入力への対応もベータ版で拡大した。,https://www.anthropic.com/news/claude-opus-4-6
-Anthropic,2026-02-17,AIモデル,Claude Sonnet 4.6の提供を開始,プログラム作成、画面操作、長い文脈を使った推論などの能力向上を報告した。,https://www.anthropic.com/news/claude-sonnet-4-6
-Anthropic,2026-04-16,AIモデル,Claude Opus 4.7の発表,同社は難しい開発作業への対応力を改善し、以前より高解像度の画像処理に対応したと説明した。,https://www.anthropic.com/news/claude-opus-4-7
-NVIDIA,2025-03-18,AIインフラ,AI向けBlackwell Ultraプラットフォーム,GB300 NVL72やHGX B300 NVL16を含むAIシステムを発表。学習から推論までを想定した設計として紹介した。,https://nvidianews.nvidia.com/news/nvidia-blackwell-ultra-ai-factory-platform-paves-way-for-age-of-ai-reasoning
-NVIDIA,2025-10-13,ローカルAI,DGX Sparkの出荷開始を発表,小型AI開発機の出荷開始を案内。ローカルでのモデル推論や微調整が用途として挙げられている。,https://nvidianews.nvidia.com/news/nvidia-dgx-spark-arrives-for-worlds-ai-developers
-NVIDIA,2026-01-05,AIインフラ,次世代AI基盤Rubinを発表,新しいCPUやGPUなどを組み合わせた基盤を発表。NVIDIAは大規模AIの推論コスト削減を見込むと説明した。,https://nvidianews.nvidia.com/news/rubin-platform-ai-supercomputer
+企業,発表日,カテゴリ,日本語タイトル,日本語要約,公式URL,重要度
+OpenAI,2025-12-11,AIモデル,業務向けモデル GPT-5.2の発表,OpenAIは資料や表の作成、コード作成など複数工程を伴う業務での支援を用途として挙げた。,https://openai.com/index/introducing-gpt-5-2/,5
+OpenAI,2026-03-05,AIモデル,GPT-5.4の提供を開始,OpenAIは推論機能やプログラム作成を強化し、文書・表計算などの業務にも対応するモデルを発表した。,https://openai.com/index/introducing-gpt-5-4/,4
+OpenAI,2026-04-23,AIモデル,複雑な業務に対応するGPT-5.5の発表,OpenAIは複数の工程を伴うコーディング・調査・情報分析に活用できると説明した。,https://openai.com/index/introducing-gpt-5-5/,5
+Anthropic,2026-02-05,AIモデル,開発作業を強化したClaude Opus 4.6,コードのレビューや修正に加え、大規模な開発環境での作業を改善したと発表。長文入力への対応もベータ版で拡大した。,https://www.anthropic.com/news/claude-opus-4-6,4
+Anthropic,2026-02-17,AIモデル,Claude Sonnet 4.6の提供を開始,プログラム作成、画面操作、長い文脈を使った推論などの能力向上を報告した。,https://www.anthropic.com/news/claude-sonnet-4-6,4
+Anthropic,2026-04-16,AIモデル,Claude Opus 4.7の発表,同社は難しい開発作業への対応力を改善し、以前より高解像度の画像処理に対応したと説明した。,https://www.anthropic.com/news/claude-opus-4-7,4
+NVIDIA,2025-03-18,AIインフラ,AI向けBlackwell Ultraプラットフォーム,GB300 NVL72やHGX B300 NVL16を含むAIシステムを発表。学習から推論までを想定した設計として紹介した。,https://nvidianews.nvidia.com/news/nvidia-blackwell-ultra-ai-factory-platform-paves-way-for-age-of-ai-reasoning,5
+NVIDIA,2025-10-13,ローカルAI,DGX Sparkの出荷開始を発表,小型AI開発機の出荷開始を案内。ローカルでのモデル推論や微調整が用途として挙げられている。,https://nvidianews.nvidia.com/news/nvidia-dgx-spark-arrives-for-worlds-ai-developers,4
+NVIDIA,2026-01-05,AIインフラ,次世代AI基盤Rubinを発表,新しいCPUやGPUなどを組み合わせた基盤を発表。NVIDIAは大規模AIの推論コスト削減を見込むと説明した。,https://nvidianews.nvidia.com/news/rubin-platform-ai-supercomputer,5
+OpenAI,2026-12-18,AIモデル,映像と音声を同時に扱えるGPT-Live-1.2を発表,OpenAIは、映像を見ながら聞き取りと発話を並行できる音声モデルを発表した。映像を使ったリアルタイムの案内や対話を想定している。,https://openai.com/index/introducing-gpt-live-1-2/,4
+OpenAI,2026-12-18,AI安全性,AIエージェントを使う研究者の理解度を調査,OpenAIは研究者がCodexによる研究上の判断をどの程度理解しているかを社内調査した。重要な判断でも理解が不十分な例があり、人間による監督を継続して検証する方針を示した。,https://openai.com/index/human-oversight-of-ai-research/,4
+Anthropic,2026-12-18,AI安全性,ClaudeによるLLM研究の安全対策を拡大,Anthropicは、次期Opusで大規模言語モデルの事前学習に関する作業を制限する方針を発表した。公開モデルの訓練方法にも変更を加え、AI開発能力の急速な向上を抑えるとしている。,https://www.anthropic.com/news/expanding-safeguards-ai-research,5
+Anthropic,2026-12-17,AI研究,科学研究の仮説を公開するClaude Conjecturesを発表,Anthropicは、Claudeを活用して公開科学データから抽出した研究候補をカタログ化した。研究者による検証を支援する助成プログラムも開始する。,https://www.anthropic.com/conjectures,4
+NVIDIA,2026-12-14,AI活用,企業向けAIの評価とモデル特化の事例を紹介,NVIDIAはNemotronなどを企業の業務に合わせて追加訓練する取り組みを紹介した。モデルの評価や改善の継続が、品質と運用コストの管理に役立つとしている。,https://blogs.nvidia.com/blog/investing-when-models-keep-getting-better/,3
+NVIDIA,2026-12-08,AI活用,Perplexityの業務エージェントをNVIDIA社内で活用,NVIDIAはクラウドや端末上で動くPerplexity Computerによる社内業務の改善事例を公開した。検索、資料作成、業務の自動化などを紹介した。,https://blogs.nvidia.com/blog/perplexity-computer-accelerated-computing-productivity/,3
+Google DeepMind,2026-12-18,AIモデル,大量処理向けのGemini Heliumを発表,Google DeepMindは、低遅延で大量の業務を処理することを想定したGemini Heliumを発表した。複数工程の作業やコードの修正に対応し、Gemini APIなどで提供を開始した。,https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/,5
+Google DeepMind,2026-12-16,AIモデル,Gemini Live 1とLive Duplex 1を発表,Google DeepMindはリアルタイム対話向けの2モデルを発表した。Live Duplex 1は音声の聞き取りと発話、映像の理解を並行して行う対話を想定している。,https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/,4
+Google DeepMind,2026-12-16,AI安全性,サイバー防御向けGemini Titaniumを発表,Google DeepMindはサイバー防御に特化したモデルを発表した。利用は追加の審査と安全管理を受けた承認済みのパートナーに限定して提供すると説明した。,https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-titanium-frontier-cyber-defense/,4
