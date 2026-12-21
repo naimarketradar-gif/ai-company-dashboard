@@ -9,6 +9,7 @@ import pandas as pd
 from collect_news import (
     CANDIDATE_COLUMNS,
     MAX_ARTICLES,
+    NVIDIA_RSS_URL,
     RSS_URL,
     fetch_rss,
     main,
@@ -121,6 +122,34 @@ class CollectionTests(unittest.TestCase):
                 request.assert_called_once()
                 self.assertEqual(request.call_args.args[0], RSS_URL)
                 self.assertFalse(request.call_args.kwargs["allow_redirects"])
+
+    def test_nvidia_uses_its_official_endpoint_and_deduplicates(self):
+        url = "https://nvidianews.nvidia.com/news/test-gpu"
+        payload = rss_feed([
+            rss_item("NVIDIA候補", url),
+            rss_item("重複", url + "/"),
+            rss_item("別企業", "https://openai.com/index/test/"),
+        ])
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status_code = 200
+        response.headers = {"Content-Type": "text/xml"}
+        response.iter_content.return_value = [payload]
+        with patch("collect_news.requests.get", return_value=response) as request:
+            self.assertEqual(fetch_rss("NVIDIA"), payload)
+            self.assertEqual(request.call_args.args[0], NVIDIA_RSS_URL)
+        rows = parse_rss(payload, "NVIDIA")
+        self.assertEqual(rows["公式URL"].tolist(), [url])
+        self.assertEqual(rows["企業"].tolist(), ["NVIDIA"])
+        self.assertEqual(save_candidates(rows, self.published, self.candidates, "NVIDIA"), (1, 1))
+        changed = parse_rss(rss_feed([rss_item("同一記事", url + "/")]), "NVIDIA")
+        self.assertEqual(save_candidates(changed, self.published, self.candidates, "NVIDIA"), (0, 1))
+        with self.assertRaises(ValueError):
+            save_candidates(rows, self.published, self.candidates)
+
+    def test_feed_with_no_valid_entries_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "全記事"):
+            parse_rss(rss_feed([rss_item("偽装", "https://example.org/news/test")]), "NVIDIA")
 
     def test_rss_is_paused_without_network_or_csv_writes(self):
         with patch("collect_news.requests.get") as request, patch("collect_news.save_candidates") as save:
