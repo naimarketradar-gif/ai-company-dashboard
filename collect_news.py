@@ -1,4 +1,6 @@
-"""OpenAIの公式RSSから、確認用のニュース候補を収集する。"""
+"""公式RSSから、個人で確認するためのニュース候補を収集する。"""
+
+import argparse
 
 from datetime import timezone
 from email.utils import parsedate_to_datetime
@@ -6,13 +8,13 @@ import fcntl
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
 
 import feedparser
 import pandas as pd
 import requests
 
 from news_data import is_valid_url, load_news
+from manual_news import url_key
 
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -20,6 +22,9 @@ PUBLISHED_PATH = DATA_DIR / "news.csv"
 CANDIDATE_PATH = DATA_DIR / "rss_candidates.csv"
 RSS_URL = "https://openai.com/news/rss.xml"
 COMPANY = "OpenAI"
+NVIDIA_RSS_URL = "https://nvidianews.nvidia.com/releases.xml"
+NVIDIA_CANDIDATE_PATH = DATA_DIR / "nvidia_rss_candidates.csv"
+RSS_SOURCES = {COMPANY: (RSS_URL, CANDIDATE_PATH), "NVIDIA": (NVIDIA_RSS_URL, NVIDIA_CANDIDATE_PATH)}
 CANDIDATE_COLUMNS = ["企業", "公開日時（UTC）", "原文タイトル", "公式URL"]
 MAX_ARTICLES = 30
 MAX_FEED_BYTES = 5 * 1024 * 1024
@@ -27,17 +32,19 @@ MAX_FEED_BYTES = 5 * 1024 * 1024
 RSS_AUTO_FETCH_ENABLED = False
 
 
-def fetch_rss() -> bytes:
+def fetch_rss(company: str = COMPANY) -> bytes:
     """公開RSSを1回だけ取得する。通信エラーや大きすぎる応答では中断する。"""
-    if not RSS_AUTO_FETCH_ENABLED:
-        raise ValueError("RSS自動取得は停止中です。")
+    if company not in RSS_SOURCES:
+        raise ValueError("対応していないRSSです。")
+    if company == COMPANY and not RSS_AUTO_FETCH_ENABLED:
+        raise ValueError("OpenAIのRSS自動取得は停止中です。")
 
     headers = {
         "User-Agent": "KijiOru/1.0 (personal RSS reader)",
         "Accept": "application/rss+xml, application/xml, text/xml",
     }
     with requests.get(
-        RSS_URL, headers=headers, timeout=(10, 25), allow_redirects=False, stream=True
+        RSS_SOURCES[company][0], headers=headers, timeout=(10, 25), allow_redirects=False, stream=True
     ) as response:
         if response.status_code != 200:
             raise ValueError(f"RSSを取得できませんでした（HTTP {response.status_code}）。")
@@ -53,15 +60,14 @@ def fetch_rss() -> bytes:
         return bytes(payload)
 
 
-def canonical_url(url: str) -> str | None:
+def canonical_url(url: str, company: str = COMPANY) -> str | None:
     """許可済みの記事URLを統一し、末尾スラッシュの違いによる重複を防ぐ。"""
-    if not is_valid_url(url, COMPANY):
+    if not is_valid_url(url, company):
         return None
-    path = urlsplit(url).path.rstrip("/")
-    return f"https://openai.com{path}/"
+    return f"https://{url_key(url)}/"
 
 
-def parse_rss(payload: bytes) -> pd.DataFrame:
+def parse_rss(payload: bytes, company: str = COMPANY) -> pd.DataFrame:
     """公開日時・タイトル・URLを抽出し、最新30件の候補を返す。"""
     xml = payload.decode("utf-8-sig").upper()
     if "\x00" in xml or "<!DOCTYPE" in xml or "<!ENTITY" in xml:
@@ -73,7 +79,8 @@ def parse_rss(payload: bytes) -> pd.DataFrame:
 
     articles = []
     for entry in feed.entries:
-        url = canonical_url(entry.get("link", ""))
+        original_url = entry.get("link", "")
+        url = canonical_url(original_url, company)
         title = " ".join(entry.get("title", "").split())
         published = entry.get("published")
         if not url or not title or not published:
@@ -91,44 +98,60 @@ def parse_rss(payload: bytes) -> pd.DataFrame:
         if title.lstrip("\ufeff\u200b\u200c\u200d\u2060").startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")):
             title = "'" + title
 
-        articles.append([COMPANY, published_at.isoformat(), title, url])
+        # NVIDIAの記事URLは配信された形式を保存する。
+        articles.append([company, published_at.isoformat(), title, url if company == COMPANY else original_url])
 
     news = pd.DataFrame(articles, columns=CANDIDATE_COLUMNS)
+    if feed.entries and news.empty:
+        raise ValueError("RSSの全記事に必須項目の不備があります。保存を中断しました。")
+    news["URLキー"] = news["公式URL"].map(url_key)
     return (
         news.sort_values("公開日時（UTC）", ascending=False, kind="stable")
-        .drop_duplicates(subset="公式URL")
+        .drop_duplicates(subset="URLキー")
+        .drop(columns="URLキー")
         .head(MAX_ARTICLES)
         .reset_index(drop=True)
     )
 
 
-def read_candidates(path: Path) -> pd.DataFrame:
+def read_candidates(path: Path, company: str = COMPANY) -> pd.DataFrame:
     """既存の候補CSVを読み込む。壊れたファイルは上書きしない。"""
     try:
         candidates = pd.read_csv(path, encoding="utf-8-sig", dtype=str, keep_default_na=False)
     except FileNotFoundError:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
 
+    validate_candidates(candidates, company)
+    return candidates
+
+
+def validate_candidates(candidates: pd.DataFrame, company: str) -> None:
+    """候補の列、企業、URL、日時を保存前に確認する。"""
     if candidates.columns.tolist() != CANDIDATE_COLUMNS or not isinstance(candidates.index, pd.RangeIndex):
         raise ValueError("候補CSVの列構成が違います。ファイルを確認してください。")
 
-    urls = candidates["公式URL"].map(canonical_url)
+    urls = candidates["公式URL"].map(lambda url: canonical_url(url, company))
     dates = pd.to_datetime(candidates["公開日時（UTC）"], format="ISO8601", errors="coerce", utc=True)
     if (
         candidates.eq("").any().any()
-        or not candidates["企業"].eq(COMPANY).all()
+        or not candidates["企業"].eq(company).all()
         or urls.isna().any()
         or urls.duplicated().any()
         or dates.isna().any()
     ):
         raise ValueError("既存の候補CSVに不正または重複したデータがあります。")
-    return candidates
 
 
 def save_candidates(
-    articles: pd.DataFrame, published_path: Path = PUBLISHED_PATH, candidate_path: Path = CANDIDATE_PATH
+    articles: pd.DataFrame, published_path: Path = PUBLISHED_PATH,
+    candidate_path: Path | None = None, company: str = COMPANY
 ) -> tuple[int, int]:
     """公開済み・収集済みURLを除外して候補に追記する。追加件数と合計件数を返す。"""
+    if company not in RSS_SOURCES:
+        raise ValueError("対応していないRSSです。")
+    if candidate_path is None:
+        candidate_path = RSS_SOURCES[company][1]
+    validate_candidates(articles, company)
     if published_path.resolve() == candidate_path.resolve():
         raise ValueError("公開用CSVと候補CSVには別のファイルを指定してください。")
 
@@ -141,10 +164,9 @@ def save_candidates(
         if messages:
             raise ValueError("公開用CSVに不備があります。修正してから収集してください。")
 
-        previous = read_candidates(candidate_path)
-        published_urls = published.loc[published["企業"] == COMPANY, "公式URL"]
-        seen_urls = set(published_urls.map(canonical_url)) | set(previous["公式URL"].map(canonical_url))
-        additions = articles.loc[~articles["公式URL"].isin(seen_urls)]
+        previous = read_candidates(candidate_path, company)
+        seen_urls = set(published["公式URL"].map(url_key)) | set(previous["公式URL"].map(url_key))
+        additions = articles.loc[~articles["公式URL"].map(url_key).isin(seen_urls)]
         combined = pd.concat([previous, additions], ignore_index=True)
 
         if not additions.empty or not candidate_path.exists():
@@ -157,14 +179,14 @@ def save_candidates(
     return len(additions), len(combined)
 
 
-def main() -> int:
-    if not RSS_AUTO_FETCH_ENABLED:
+def main(company: str = COMPANY) -> int:
+    if company == COMPANY and not RSS_AUTO_FETCH_ENABLED:
         print("RSS自動取得は停止中です。公式記事を手動で確認した場合は python manual_news.py を使用してください。")
         return 0
 
     try:
-        articles = parse_rss(fetch_rss())
-        added, total = save_candidates(articles)
+        articles = parse_rss(fetch_rss(company), company)
+        added, total = save_candidates(articles, company=company)
     except requests.RequestException:
         print("RSSとのHTTPS通信に失敗しました。接続状態を確認してください。", file=sys.stderr)
         return 1
@@ -176,9 +198,11 @@ def main() -> int:
         return 1
 
     print(f"最新RSS候補: {len(articles)}件 / 新規追加: {added}件 / 候補CSV合計: {total}件")
-    print(f"保存先: {CANDIDATE_PATH}")
+    print(f"保存先: {RSS_SOURCES[company][1]}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--company", choices=RSS_SOURCES, default=COMPANY)
+    raise SystemExit(main(parser.parse_args().company))

@@ -16,6 +16,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 PUBLISHED_PATH = DATA_DIR / "news.csv"
 MANUAL_PATH = DATA_DIR / "manual_candidates.csv"
 RSS_PATH = DATA_DIR / "rss_candidates.csv"
+NVIDIA_RSS_PATH = DATA_DIR / "nvidia_rss_candidates.csv"
 MANUAL_COLUMNS = ["企業", "発表日", "日本語タイトル", "公式URL"]
 
 
@@ -69,7 +70,7 @@ def save_manual_candidate(
 ) -> tuple[bool, int]:
     """公開済み・手動登録済みの記事を除き、候補CSVへ保存する。"""
     candidate = validate_candidate(company, published_date, title, url)
-    if candidate_path.resolve() in {published_path.resolve(), RSS_PATH.resolve()}:
+    if candidate_path.resolve() in {published_path.resolve(), RSS_PATH.resolve(), NVIDIA_RSS_PATH.resolve()}:
         raise ValueError("候補の保存先には専用の手動候補CSVを指定してください。")
 
     candidate_path.parent.mkdir(parents=True, exist_ok=True)

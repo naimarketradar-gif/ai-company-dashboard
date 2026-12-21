@@ -36,7 +36,7 @@ python -m streamlit run app.py
 
 ## ニュースの追加方法
 
-`data/news.csv` に、公式サイトで確認した発表を1行ずつ追記します。UTF-8で保存してください。現在のデータはOpenAI、Anthropic、NVIDIA、Google DeepMindの公式発表18件です。日本語タイトルと要約は、発表時点の事実をもとに生成AIの支援を受けて独自の文章で整理しています。
+`data/news.csv` に、公式サイトで確認した発表を1行ずつ追記します。UTF-8で保存してください。現在のデータはOpenAI、Anthropic、NVIDIA、Google DeepMindの公式発表22件です。日本語タイトルと要約は、発表時点の事実をもとに生成AIの支援を受けて独自の文章で整理しています。
 
 | 列名 | 入力方法 |
 | --- | --- |
@@ -58,7 +58,7 @@ python -m streamlit run app.py
 
 ### 公式ニュース候補を手動で登録する
 
-[OpenAIの利用規約](https://openai.com/ja-JP/policies/terms-of-use/)にはサービスのデータの自動抽出に関する制限があります。公式RSSへの適用範囲と許可を確認できるまで、`collect_news.py` のRSS自動取得設定を停止しています。収集済みの `data/rss_candidates.csv` はローカルの参照資料です。
+[OpenAIの利用規約](https://openai.com/ja-JP/policies/terms-of-use/)にはサービスのデータの自動抽出に関する制限があります。公式RSSへの適用範囲と許可を確認できるまで、`collect_news.py` のOpenAI向けRSS自動取得設定を停止しています。収集済みの `data/rss_candidates.csv` はローカルの参照資料です。
 
 代替の方法として、次の公式ニュースページをブラウザで閲覧し、記事を自分で確認します。
 
@@ -81,7 +81,31 @@ python manual_news.py
 - 手動候補CSVもGitHubの公開対象から除外しています。公開前にカテゴリ・日本語要約・重要度を確認して `data/news.csv` に登録します。
 - 手動登録スクリプトはローカルCSVを処理するだけなので、APIキーや追加の有料サービスは必要ありません。
 
-RSSは、サイトが記事情報をXMLで配信する仕組みです。過去に作成したRSS解析コードは学習・検証用に保持しています。`python collect_news.py` を実行すると停止メッセージを表示して終了します。公式な許可を確認できた場合にのみ再開を検討します。
+RSSは、サイトが記事情報をXMLで配信する仕組みです。`python collect_news.py` を実行すると、OpenAI向けの取得停止メッセージを表示して終了します。公式な許可を確認できた場合にのみ再開を検討します。
+
+### NVIDIAの公式RSSから候補を収集する
+
+[NVIDIAの公式RSS利用条件](https://www.nvidia.com/en-us/about-nvidia/rss/)では、個人の情報収集・非商用目的に無料で提供されています。2026年12月21日に条件を確認しました。Macで必要なときだけ次のコマンドを実行します。
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements-collector.txt
+python collect_news.py --company NVIDIA
+```
+
+- NVIDIAの公式RSSから候補の公開日時、原文タイトル、URLを1回取得して `data/nvidia_rss_candidates.csv` に保存します。候補ファイルは個人の確認用でGitHubの管理対象外です。
+- 公開済みURL・保存済みURLと照合し、末尾スラッシュの違いも含めて重複を防ぎます。通信制限や不正な応答があれば保存せず終了します。
+- 公開アプリはRSSへ接続しません。自動定期実行や有料APIは使いません。RSSの利用条件や配信状況が変わった場合は取得を見合わせてください。
+
+### 確認済みニュースをダッシュボードに反映する
+
+公式原文を確認して自分の言葉で日本語タイトルと要約を作成し、上の表と同じ順序の7列で `data/reviewed_news.csv` を作ります。必要なら `data/news.csv` の見出し行をコピーして使用してください。原文タイトルや個人的な考察は確認用の別資料に記録します。
+
+```bash
+python publish_news.py data/reviewed_news.csv
+```
+
+全件の入力と公式URLを検査してから新しい記事を `data/news.csv` に追加します。不正な行が1つでもあれば中断し、同じURLは繰り返し実行しても追加されません。確認済みCSVはGitHubの管理対象外です。公開用CSVの更新をGitHubに反映すると、Streamlitで最新の記事を閲覧できます。
 
 ### 掲載内容の管理方針
 
@@ -104,7 +128,8 @@ RSSは、サイトが記事情報をXMLで配信する仕組みです。過去�
 | --- | --- |
 | `app.py` | Streamlitの画面、入力、ニュースカード、集計表示 |
 | `news_data.py` | CSVの読み込み、入力チェック、並べ替え、検索 |
-| `collect_news.py` | RSS解析と重複確認（現在、自動取得は停止中） |
+| `collect_news.py` | NVIDIAのRSS候補収集・重複確認（OpenAIの自動取得は停止中） |
+| `publish_news.py` | 確認済みの日本語ニュースを公開用CSVに追加する |
 | `manual_news.py` | 手動で確認したニュース情報をローカルの候補CSVに登録する |
 | `data/news.csv` | 公式発表のデータ |
 | `requirements.txt` | 必要なPythonライブラリと動作確認済みのバージョン |
@@ -123,7 +148,7 @@ python -m pip install -r requirements-collector.txt
 python -m unittest discover -s tests -v
 ```
 
-CSVの読み込み、日付の並べ替え、検索、入力不備、ニュースが空の場合、画面での絞り込み、偽装URLやマークアップの無効化、RSSの停止・解析、手動登録、重複の防止、通信エラー時の中断などを確認します。自動テストは架空のRSSと一時ファイルを使用します。
+CSVの読み込み、日付の並べ替え、検索、入力不備、ニュースが空の場合、画面での絞り込み、偽装URLやマークアップの無効化、RSSの停止・解析、NVIDIAの候補収集、手動登録、確認済み記事の反映、重複の防止、通信エラー時の中断などを確認します。自動テストは架空のRSSと一時ファイルを使用します。
 
 ## GitHubで管理するとき
 

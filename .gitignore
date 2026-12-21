@@ -198,3 +198,10 @@ secrets.toml
 /data/manual_candidates.csv
 /data/.manual_candidates.lock
 /data/.manual-candidates-*/
+
+# NVIDIAの個人用RSS候補と公開前確認用CSV
+/data/nvidia_rss_candidates.csv
+/data/.nvidia_rss_candidates.lock
+/data/reviewed_news.csv
+/data/.news.lock
+/data/.published-news-*/
