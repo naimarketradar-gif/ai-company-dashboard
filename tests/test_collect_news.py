@@ -5,10 +5,12 @@ from unittest.mock import MagicMock, patch
 from xml.sax.saxutils import escape
 
 import pandas as pd
+import requests
 
 from collect_news import (
     CANDIDATE_COLUMNS,
     MAX_ARTICLES,
+    MAX_FEED_BYTES,
     NVIDIA_RSS_URL,
     RSS_URL,
     fetch_rss,
@@ -135,7 +137,7 @@ class CollectionTests(unittest.TestCase):
         response.status_code = 200
         response.headers = {"Content-Type": "text/xml"}
         response.iter_content.return_value = [payload]
-        with patch("collect_news.requests.get", return_value=response) as request:
+        with patch("collect_news.NVIDIA_AUTO_FETCH_ENABLED", True), patch("collect_news.requests.get", return_value=response) as request:
             self.assertEqual(fetch_rss("NVIDIA"), payload)
             self.assertEqual(request.call_args.args[0], NVIDIA_RSS_URL)
         rows = parse_rss(payload, "NVIDIA")
@@ -151,11 +153,45 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "全記事"):
             parse_rss(rss_feed([rss_item("偽装", "https://example.org/news/test")]), "NVIDIA")
 
+    def test_incomplete_and_oversized_responses_are_rejected(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status_code = 200
+        with patch("collect_news.NVIDIA_AUTO_FETCH_ENABLED", True), patch("collect_news.requests.get", return_value=response):
+            response.headers = {"Content-Type": "text/html"}
+            with self.assertRaisesRegex(ValueError, "XML"):
+                fetch_rss("NVIDIA")
+            response.headers = {"Content-Type": "text/xml", "Content-Length": str(MAX_FEED_BYTES + 1)}
+            with self.assertRaisesRegex(ValueError, "サイズ"):
+                fetch_rss("NVIDIA")
+            response.headers = {"Content-Type": "text/xml"}
+            response.iter_content.return_value = []
+            with self.assertRaisesRegex(ValueError, "空"):
+                fetch_rss("NVIDIA")
+            response.iter_content.return_value = [b"x"]
+            with patch("collect_news.monotonic", side_effect=[0, 46]), self.assertRaisesRegex(ValueError, "時間"):
+                fetch_rss("NVIDIA")
+
+    def test_network_failure_does_not_save_candidates(self):
+        with patch("collect_news.NVIDIA_AUTO_FETCH_ENABLED", True), patch("collect_news.fetch_rss", side_effect=requests.Timeout), patch("collect_news.save_candidates") as save:
+            self.assertEqual(main("NVIDIA"), 1)
+            save.assert_not_called()
+
+    def test_invalid_candidate_timestamp_does_not_replace_csv(self):
+        row = ["NVIDIA", "2026-12-18", "候補", "https://blogs.nvidia.com/blog/test/"]
+        pd.DataFrame([row], columns=CANDIDATE_COLUMNS).to_csv(self.candidates, index=False)
+        before = self.candidates.read_bytes()
+        candidates = parse_rss(rss_feed([rss_item("候補", "https://blogs.nvidia.com/blog/test-new/")]), "NVIDIA")
+        with self.assertRaises(ValueError):
+            save_candidates(candidates, self.published, self.candidates, "NVIDIA")
+        self.assertEqual(self.candidates.read_bytes(), before)
+
     def test_rss_is_paused_without_network_or_csv_writes(self):
         with patch("collect_news.requests.get") as request, patch("collect_news.save_candidates") as save:
-            self.assertEqual(main(), 0)
-            with self.assertRaisesRegex(ValueError, "停止中"):
-                fetch_rss()
+            for company in ("OpenAI", "NVIDIA"):
+                self.assertEqual(main(company), 0)
+                with self.assertRaisesRegex(ValueError, "停止中"):
+                    fetch_rss(company)
             request.assert_not_called()
             save.assert_not_called()
 
