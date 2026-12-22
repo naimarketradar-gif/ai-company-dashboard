@@ -205,3 +205,10 @@ secrets.toml
 /data/reviewed_news.csv
 /data/.news.lock
 /data/.published-news-*/
+
+# ローカル要約の入力・出力・一時ファイル
+/data/summary_input.txt
+/data/summary_draft.json
+/data/.summary-*
+/data/.summary_token
+/data/summary_evaluation.md

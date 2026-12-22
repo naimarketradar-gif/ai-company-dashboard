@@ -8,6 +8,7 @@ import fcntl
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 import feedparser
 import pandas as pd
@@ -28,35 +29,52 @@ RSS_SOURCES = {COMPANY: (RSS_URL, CANDIDATE_PATH), "NVIDIA": (NVIDIA_RSS_URL, NV
 CANDIDATE_COLUMNS = ["企業", "公開日時（UTC）", "原文タイトル", "公式URL"]
 MAX_ARTICLES = 30
 MAX_FEED_BYTES = 5 * 1024 * 1024
-# OpenAI公式RSSの取得に関する許可を確認するまで、通信を停止する。
+MAX_FETCH_SECONDS = 45
+# 公開アプリ向けに使用する許可を確認するまで、両社の通信を停止する。
 RSS_AUTO_FETCH_ENABLED = False
+NVIDIA_AUTO_FETCH_ENABLED = False
+
+
+def is_fetch_enabled(company: str) -> bool:
+    """企業ごとの停止設定を確認する。"""
+    return {COMPANY: RSS_AUTO_FETCH_ENABLED, "NVIDIA": NVIDIA_AUTO_FETCH_ENABLED}.get(company, False)
 
 
 def fetch_rss(company: str = COMPANY) -> bytes:
     """公開RSSを1回だけ取得する。通信エラーや大きすぎる応答では中断する。"""
     if company not in RSS_SOURCES:
         raise ValueError("対応していないRSSです。")
-    if company == COMPANY and not RSS_AUTO_FETCH_ENABLED:
-        raise ValueError("OpenAIのRSS自動取得は停止中です。")
+    if not is_fetch_enabled(company):
+        raise ValueError(f"{company}のRSS自動取得は停止中です。")
 
     headers = {
         "User-Agent": "KijiOru/1.0 (personal RSS reader)",
         "Accept": "application/rss+xml, application/xml, text/xml",
     }
+    deadline = monotonic() + MAX_FETCH_SECONDS
     with requests.get(
         RSS_SOURCES[company][0], headers=headers, timeout=(10, 25), allow_redirects=False, stream=True
     ) as response:
+        if response.status_code in {401, 403, 429}:
+            raise ValueError(f"RSS側のアクセス制限です（HTTP {response.status_code}）。再試行せず終了します。")
         if response.status_code != 200:
             raise ValueError(f"RSSを取得できませんでした（HTTP {response.status_code}）。")
 
         content_type = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if content_type not in {"application/rss+xml", "application/xml", "text/xml"}:
             raise ValueError("RSSの応答形式がXMLではありません。")
+        content_length = response.headers.get("Content-Length", "")
+        if content_length.isdecimal() and int(content_length) > MAX_FEED_BYTES:
+            raise ValueError("RSSの応答がサイズ上限を超えました。")
         payload = bytearray()
         for chunk in response.iter_content(chunk_size=65536):
+            if monotonic() > deadline:
+                raise ValueError("RSS取得の時間上限を超えました。")
             payload.extend(chunk)
             if len(payload) > MAX_FEED_BYTES:
                 raise ValueError("RSSの応答がサイズ上限を超えました。")
+        if not payload:
+            raise ValueError("RSSの応答が空です。")
         return bytes(payload)
 
 
@@ -132,14 +150,16 @@ def validate_candidates(candidates: pd.DataFrame, company: str) -> None:
 
     urls = candidates["公式URL"].map(lambda url: canonical_url(url, company))
     dates = pd.to_datetime(candidates["公開日時（UTC）"], format="ISO8601", errors="coerce", utc=True)
+    valid_date_format = candidates["公開日時（UTC）"].str.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00")
     if (
         candidates.eq("").any().any()
         or not candidates["企業"].eq(company).all()
         or urls.isna().any()
         or urls.duplicated().any()
         or dates.isna().any()
+        or not valid_date_format.all()
     ):
-        raise ValueError("既存の候補CSVに不正または重複したデータがあります。")
+        raise ValueError("候補CSVに不正または重複したデータがあります。")
 
 
 def save_candidates(
@@ -180,13 +200,16 @@ def save_candidates(
 
 
 def main(company: str = COMPANY) -> int:
-    if company == COMPANY and not RSS_AUTO_FETCH_ENABLED:
-        print("RSS自動取得は停止中です。公式記事を手動で確認した場合は python manual_news.py を使用してください。")
+    if not is_fetch_enabled(company):
+        print(f"{company}のRSS自動取得は停止中です。公式記事を手動で確認した場合は python manual_news.py を使用してください。")
         return 0
 
     try:
         articles = parse_rss(fetch_rss(company), company)
         added, total = save_candidates(articles, company=company)
+    except requests.Timeout:
+        print("RSSへの接続または応答が時間切れになりました。自動再試行せず終了します。", file=sys.stderr)
+        return 1
     except requests.RequestException:
         print("RSSとのHTTPS通信に失敗しました。接続状態を確認してください。", file=sys.stderr)
         return 1
