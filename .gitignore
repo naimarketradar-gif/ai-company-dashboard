@@ -212,3 +212,11 @@ secrets.toml
 /data/.summary-*
 /data/.summary_token
 /data/summary_evaluation.md
+
+# 記事本文・生成した要約候補・比較結果はローカルで確認する
+/data/article_sources.json
+/data/article_summaries.csv
+/data/article_summary_evaluation.md
+/data/.article-*/
+/data/.article-fetch.lock
+/data/article_preview.csv

@@ -116,7 +116,7 @@ python publish_news.py data/reviewed_news.csv
 1. 公式記事をブラウザで確認し、発表主体、モデル名、日付、数値や比較条件を自分の言葉で英文の事実メモ `data/summary_input.txt` に整理します。
 2. [LM Studio](https://lmstudio.ai/download) のローカル推論機能を使う場合は、ダウンロード済みのQwen3 8B（[モデルライセンス](https://huggingface.co/Qwen/Qwen3-8B) はApache 2.0）を読み込み、識別名を `qwen3-8b-local` にします。既にあるGGUFもインポートできます。[LM Studioの利用条件](https://lmstudio.ai/app-terms)に沿って個人のMac内で利用します。クラウドモデルや検索機能は利用せず、ローカルモデルのみ使用してください。
 3. [サーバー設定](https://lmstudio.ai/docs/developer/core/server/settings)で認証を有効にし、Serve on Local Network、CORS、MCPの利用を無効にします。ローカル専用の認証トークンを作成し、GitHubから除外された `data/.summary_token` に保存します。ファイルの読み取り権限は自分だけに設定します。トークンはMac内の接続保護に使う無料の認証情報です。サーバーの待ち受け先は `127.0.0.1:1234` に設定してください。
-4. 次のコマンドをMac上で実行します。`summary_prompt.txt` の指示を使い、要約結果と処理時間を `data/summary_draft.json` に未確認の下書きとして保存します。
+4. 次のコマンドをMac上で実行します。`summary_prompt.txt` の指示を使い、要約結果、重要ポイント3つ、数値・条件、処理時間を `data/summary_draft.json` に未確認の下書きとして保存します。
 
 ```bash
 source .venv/bin/activate
@@ -129,6 +129,42 @@ python summarize_news.py data/summary_input.txt
 公開アプリはローカル要約を実行せず、下書きや認証情報はGit管理対象外です。[LM Studioのオフライン機能](https://lmstudio.ai/docs/app/offline)や[ローカルAPI](https://lmstudio.ai/docs/developer/openai-compat)を利用できる設計です。2026年12月22日の検証は、既にMacにあったモデルを[llama.cpp](https://github.com/ggml-org/llama.cpp)で起動して行いました。LM Studio自体のインストール・実機動作は未検証です。
 
 検証では[Gemini Decision 2の公式記事](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/)から独自に作成した英文メモを、Qwen3 8BとChatGPTの無料Web画面で比較しました。ローカルは約7.58秒、ChatGPTは約20秒以内に要約の完了を観測しました。原文との6項目の照合では、それぞれ5件・6件が完全一致しました。指定した要約の長さの目安は両者とも超えたため、公開時に編集します。サンプル1件の結果であり、測定方法が異なるため厳密な速度比較はできません。
+
+### 利用条件を確認した公式記事の本文取得と自動要約
+
+2026年12月23日に、[Mozilla Hacks](https://hacks.mozilla.org/) のAI関連記事3件を検証用に登録しました。同サイトは本文のCC BY-SA 3.0以降の利用許諾を明示しており、[利用条件](https://www.mozilla.org/en-US/about/legal/terms/mozilla/)および[robots.txt](https://hacks.mozilla.org/robots.txt)を確認しています。記事ごとの著者・発表日・URL・ライセンスは `fetch_article.py` の許可リストで管理します。OpenAIとNVIDIAのRSS停止設定を継続し、他社の記事本文は利用条件を個別に確認してから対応します。
+
+| ライブラリ | 役割 |
+| --- | --- |
+| [requests](https://requests.readthedocs.io/) | HTTPSでHTMLを取得。通信・サイズ・時間上限とリダイレクト制限を設定する |
+| [BeautifulSoup](https://beautiful-soup-4.readthedocs.io/en/latest/) | HTMLから指定した本文要素を抽出し、メニュー・広告・著者紹介などを除去する（採用） |
+| [Trafilatura](https://trafilatura.readthedocs.io/en/latest/) | 一般的なHTMLから主要本文を自動推定する。比較検証に使用する |
+
+#### RSSに含まれる情報
+
+[RSSの仕様](https://www.rssboard.org/rss-specification)では記事概要に `description` が用いられ、`content:encoded` を使う配信先もあります。Mozillaの公式RSSを1回確認した結果、20件すべてに概要と本文用フィールドがありました。本文の完全性は配信先によって異なります。次のコマンドは概要と本文用フィールドの件数だけを表示します。
+
+```bash
+python fetch_article.py --rss-info
+```
+
+#### ローカルで3件を要約する
+
+LM Studioの無料ローカル機能でQwen3 8Bを読み込んでください。Macに既にあるGGUFモデルを公式CLIでインポートし、次のように読み込めます。
+
+```bash
+~/.lmstudio/bin/lms load qwen3-8b --context-length 8192 --identifier qwen3-8b-local
+python -m pip install -r requirements-collector.txt
+python summarize_news.py --all-approved --local-cli
+```
+
+`--local-cli` は許可確認済みの公開記事専用で、Mac内のLM Studio CLIを利用します。モデル検索は行わず、認証トークンをコマンドに渡す必要はありません。HTTP経由の要約を使う場合は、上のサーバー認証設定を行い、`--local-cli` を省略してください。
+
+- 取得のたびにrobots.txtを確認し、HTTPSの固定URL・10秒以上の間隔・応答規模制限を適用します。制限やエラーがあれば自動再試行せず中断します。
+- 生成結果は `data/article_summaries.csv`、照合用の本文は `data/article_sources.json` に保存します。指定した記事の下書きとして、重要ポイント3つ、数値・単位と条件、原文著者、ライセンス、経過時間を記録します。数値の文字照合は自動、数値の意味・比較条件・事実関係は人が確認します。
+- これらのファイルはGitHubから除外されています。確認済みの事実を独自の日本語でまとめ、公開対象にする場合は著作者・出典・ライセンス・変更したことを明示します。[CC BY-SA 3.0の条件](https://creativecommons.org/licenses/by-sa/3.0/)に従い、翻訳などの派生物を共有する場合は同じライセンスで公開します。今回の3記事は技術検証用としてローカルの表示確認に使用します。
+
+2026年12月23日の実測では、3記事の要約処理は約24.34秒、34.54秒、21.55秒でした。重要な数値10件のうち9件は文字表記が一致し、原文の意味・条件を含む照合では8件がそのまま使用可能、2件は修正が必要でした。確認用の3記事はStreamlitの一時プレビューで検索・公式リンクの表示を確認しました。
 
 ### 掲載内容の管理方針
 
@@ -152,7 +188,8 @@ python summarize_news.py data/summary_input.txt
 | `app.py` | Streamlitの画面、入力、ニュースカード、集計表示 |
 | `news_data.py` | CSVの読み込み、入力チェック、並べ替え、検索 |
 | `collect_news.py` | RSS候補収集・重複確認（OpenAI・NVIDIAの自動取得は停止中） |
-| `summarize_news.py` | ローカルモデルによる日本語要約の下書き作成と処理時間の計測 |
+| `fetch_article.py` | 許可確認済みの公式記事の本文取得・抽出、RSS項目の確認 |
+| `summarize_news.py` | ローカルモデルによる日本語要約・重要ポイント・数値の下書き作成と処理時間の計測 |
 | `summary_prompt.txt` | 固有名詞・数値を保持する日本語要約の指示文 |
 | `publish_news.py` | 確認済みの日本語ニュースを公開用CSVに追加する |
 | `manual_news.py` | 手動で確認したニュース情報をローカルの候補CSVに登録する |
