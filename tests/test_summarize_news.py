@@ -1,10 +1,26 @@
+import csv
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-from summarize_news import MODEL, MAX_INPUT_BYTES, read_fact_notes, save_draft, summarize_locally, validate_summary
+from fetch_article import APPROVED_ARTICLES, Article
+from summarize_news import MODEL, MAX_INPUT_BYTES, check_numbers, read_fact_notes, save_draft, summarize_articles, summarize_locally, summarize_with_cli, validate_summary
+
+
+def sample_summary():
+    return {"title": "日本語タイトル", "summary": "日本語の確認用要約です。",
+            "points": ["ポイント1", "ポイント2", "ポイント3"],
+            "numbers": [{"value": "271", "context": "報告された件数"}]}
+
+
+@contextmanager
+def mock_cli():
+    with patch("summarize_news.Path.is_file", return_value=True), patch("summarize_news.subprocess.run") as run:
+        run.return_value.stdout = "\x1b[K" + json.dumps(sample_summary())
+        yield run
 
 
 class SummaryTests(unittest.TestCase):
@@ -21,7 +37,7 @@ class SummaryTests(unittest.TestCase):
                 read_fact_notes(path)
 
     def test_local_request_has_no_proxy_redirect_or_tools(self):
-        expected = {"title": "日本語タイトル", "summary": "日本語の確認用要約です。"}
+        expected = sample_summary()
         response = MagicMock()
         response.__enter__.return_value = response
         response.status_code = 200
@@ -52,7 +68,7 @@ class SummaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize_locally("Verified facts", "")
             session.assert_not_called()
-        for invalid in ({"title": "=1+1", "summary": "要約"}, {"title": "題", "summary": "x" * 221}, {"title": "題", "summary": "要約", "url": "x"}):
+        for invalid in ({**sample_summary(), "title": "=1+1"}, {**sample_summary(), "summary": "x" * 221}, {**sample_summary(), "url": "x"}, {**sample_summary(), "points": ["同一"] * 3}):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_summary(invalid)
 
@@ -62,9 +78,47 @@ class SummaryTests(unittest.TestCase):
             news.write_bytes(b"unchanged")
             target = Path(folder) / "summary_draft.json"
             with patch("summarize_news.DRAFT_PATH", target):
-                save_draft({"title": "題", "summary": "要約"}, 1.2)
+                save_draft(sample_summary(), 1.2, "271 bugs")
             self.assertEqual(json.loads(target.read_text())["review_status"], "未確認")
             self.assertEqual(news.read_bytes(), b"unchanged")
+
+    def test_cli_uses_existing_local_model_without_shell_or_catalog(self):
+        with mock_cli() as run:
+            result, elapsed = summarize_with_cli("Public article")
+            self.assertEqual(result, sample_summary())
+            self.assertGreaterEqual(elapsed, 0)
+            args = run.call_args.args[0]
+            self.assertEqual(args[1:3], ["chat", MODEL])
+            self.assertIn("--dont-fetch-catalog", args)
+            self.assertFalse(run.call_args.kwargs.get("shell", False))
+
+    def test_number_check_does_not_accept_partial_numbers(self):
+        numbers = [{"value": "27", "context": "件数"}, {"value": "271", "context": "件数"}]
+        self.assertEqual([n["literal_match"] for n in check_numbers(numbers, "271 bugs")], [False, True])
+
+    def test_three_points_and_number_draft_keeps_attribution(self):
+        url = next(iter(APPROVED_ARTICLES))
+        article = Article(url, "2026-05-07", "Author", "Title", "271 bugs were found.")
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / "draft.csv"
+            source = Path(folder) / "source.json"
+            news = Path(folder) / "news.csv"
+            news.write_bytes(b"public")
+            with patch("summarize_news.fetch_articles", return_value=[article]), patch("summarize_news.summarize_locally", return_value=(sample_summary(), 1.0)), patch("summarize_news.ARTICLE_DRAFT_PATH", target), patch("summarize_news.ARTICLE_SOURCE_PATH", source):
+                summarize_articles([url], "test-local-token")
+                with target.open(encoding="utf-8-sig", newline="") as file:
+                    row = next(csv.DictReader(file))
+                self.assertEqual(row["確認状況"], "未確認")
+                self.assertEqual(row["原文著者"], "Author")
+                self.assertEqual(row["公式URL"], url)
+                self.assertEqual(row["重要ポイント3"], "ポイント3")
+                self.assertTrue(json.loads(row["重要な数値・条件"])[0]["literal_match"])
+                self.assertTrue(source.is_file())
+                self.assertEqual(news.read_bytes(), b"public")
+                before = target.read_bytes()
+                with patch("summarize_news.summarize_locally", side_effect=ValueError("invalid")), self.assertRaises(ValueError):
+                    summarize_articles([url], "test-local-token")
+                self.assertEqual(target.read_bytes(), before)
 
 
 if __name__ == "__main__":
