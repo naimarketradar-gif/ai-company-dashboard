@@ -132,7 +132,7 @@ python summarize_news.py data/summary_input.txt
 
 ### 利用条件を確認した公式記事の本文取得と自動要約
 
-2026年12月23日に、[Mozilla Hacks](https://hacks.mozilla.org/) のAI関連記事3件を検証用に登録しました。同サイトは本文のCC BY-SA 3.0以降の利用許諾を明示しており、[利用条件](https://www.mozilla.org/en-US/about/legal/terms/mozilla/)および[robots.txt](https://hacks.mozilla.org/robots.txt)を確認しています。記事ごとの著者・発表日・URL・ライセンスは `fetch_article.py` の許可リストで管理します。OpenAIとNVIDIAのRSS停止設定を継続し、他社の記事本文は利用条件を個別に確認してから対応します。
+検証対象は、CC BY-SA 3.0以降を明示した [Mozilla Hacks](https://hacks.mozilla.org/) の3記事と、CC BY 4.0を明示した [Chrome for Developers](https://developer.chrome.com/blog) の2記事です。記事ごとの著者・発表日・URL・ライセンスは `fetch_article.py` の許可リストで管理します。OpenAIとNVIDIAのRSS停止設定を継続しています。[Mozillaの利用条件](https://www.mozilla.org/en-US/about/legal/terms/mozilla/)・[Mozillaのrobots.txt](https://hacks.mozilla.org/robots.txt)・[Chrome公式記事での再テスト](docs/chrome-summary-retest.md)
 
 | ライブラリ | 役割 |
 | --- | --- |
@@ -148,21 +148,23 @@ python summarize_news.py data/summary_input.txt
 python fetch_article.py --rss-info
 ```
 
-#### ローカルで3件を要約する
+#### ローカルで公式記事を要約する
 
 LM Studioの無料ローカル機能でQwen3 8Bを読み込んでください。Macに既にあるGGUFモデルを公式CLIでインポートし、次のように読み込めます。
 
 ```bash
 ~/.lmstudio/bin/lms load qwen3-8b --context-length 8192 --identifier qwen3-8b-local
 python -m pip install -r requirements-collector.txt
-python summarize_news.py --all-approved --local-cli
+python summarize_news.py --local-cli --output-dir data/.article-chrome-retest \
+  --article https://developer.chrome.com/blog/gemini-nano-cpu-support \
+  --article https://developer.chrome.com/blog/chrome-at-io26
 ```
 
 `--local-cli` は許可確認済みの公開記事専用で、Mac内のLM Studio CLIを利用します。モデル検索は行わず、認証トークンをコマンドに渡す必要はありません。HTTP経由の要約を使う場合は、上のサーバー認証設定を行い、`--local-cli` を省略してください。
 
 - 取得のたびにrobots.txtを確認し、HTTPSの固定URL・10秒以上の間隔・応答規模制限を適用します。制限やエラーがあれば自動再試行せず中断します。
-- 生成結果は `data/article_summaries.csv`、照合用の本文は `data/article_sources.json` に保存します。指定した記事の下書きとして、重要ポイント3つ、数値・単位と条件、原文著者、ライセンス、経過時間を記録します。数値の文字照合は自動、数値の意味・比較条件・事実関係は人が確認します。
-- これらのファイルはGitHubから除外されています。確認済みの事実を独自の日本語でまとめ、公開対象にする場合は著作者・出典・ライセンス・変更したことを明示します。[CC BY-SA 3.0の条件](https://creativecommons.org/licenses/by-sa/3.0/)に従い、翻訳などの派生物を共有する場合は同じライセンスで公開します。今回の3記事は技術検証用としてローカルの表示確認に使用します。
+- `--article` は1件ずつ指定し、`--all-approved` で許可リストの全件を要約できます。生成結果は `article_summaries.csv`、照合用の本文は `article_sources.json` です。`--output-dir` に新しいフォルダを指定すると、前回のファイルを保持したまま別の場所に保存できます。省略時は `data/` に保存します。GitHubの公開対象から外すには、例のように `data/.article-名前/` を指定します。
+- 下書きには重要ポイント3つ、数値・単位と条件、原文著者、ライセンス、経過時間を記録します。数値の文字照合は自動、数値の意味・比較条件・事実関係は人が確認します。公開する場合は著作者・出典・ライセンス・変更を明示し、Mozillaの記事を翻訳するなど派生物を共有する場合は[CC BY-SA 3.0の条件](https://creativecommons.org/licenses/by-sa/3.0/)に沿って公開します。
 
 2026年12月23日の実測では、3記事の要約処理は約24.34秒、34.54秒、21.55秒でした。重要な数値10件のうち9件は文字表記が一致し、原文の意味・条件を含む照合では8件がそのまま使用可能、2件は修正が必要でした。確認用の3記事はStreamlitの一時プレビューで検索・公式リンクの表示を確認しました。
 

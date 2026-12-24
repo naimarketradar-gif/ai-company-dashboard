@@ -179,27 +179,38 @@ def save_draft(result: dict, elapsed: float, notes: str = "") -> None:
 def make_article_row(article: Article, result: dict, elapsed: float, source: str) -> dict:
     """著者・出典・ライセンスを保持した未確認CSVの1行を作る。"""
     validate_summary(result)
-    row = ["Mozilla", article.published, result["title"], result["summary"], *result["points"],
+    if not valid_text(article.title, 300):
+        raise ValueError("原文タイトルのCSV形式を確認してください。")
+    row = [article.company, article.published, result["title"], result["summary"], *result["points"],
            json.dumps(check_numbers(result["numbers"], source), ensure_ascii=False), article.title,
            article.author, article.url, article.license_url, round(elapsed, 3), "未確認"]
     return dict(zip(DRAFT_COLUMNS, row))
 
 
-def save_article_drafts(articles: list[Article], rows: list[dict]) -> None:
+def save_article_drafts(articles: list[Article], rows: list[dict], output_dir: Path | None = None) -> None:
     """1回の処理結果をローカルに保存する。公開CSVへは書き込まない。"""
-    with TemporaryDirectory(prefix=".article-", dir=ARTICLE_DRAFT_PATH.parent) as folder:
-        csv_path = Path(folder) / ARTICLE_DRAFT_PATH.name
-        source_path = Path(folder) / ARTICLE_SOURCE_PATH.name
+    draft_path = ARTICLE_DRAFT_PATH
+    articles_path = ARTICLE_SOURCE_PATH
+    if output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        draft_path = output_dir / draft_path.name
+        articles_path = output_dir / articles_path.name
+    with TemporaryDirectory(prefix=".article-", dir=draft_path.parent) as folder:
+        csv_path = Path(folder) / draft_path.name
+        source_path = Path(folder) / articles_path.name
         with csv_path.open("w", encoding="utf-8-sig", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=DRAFT_COLUMNS)
             writer.writeheader()
             writer.writerows(rows)
         source_path.write_text(json.dumps([asdict(article) for article in articles], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        source_path.replace(ARTICLE_SOURCE_PATH)
-        csv_path.replace(ARTICLE_DRAFT_PATH)
+        source_path.replace(articles_path)
+        csv_path.replace(draft_path)
 
 
-def summarize_articles(urls: list[str], token: str | None, port: int = 1234, *, local_cli: bool = False) -> list[dict]:
+def summarize_articles(
+    urls: list[str], token: str | None, port: int = 1234, *,
+    local_cli: bool = False, output_dir: Path | None = None,
+) -> list[dict]:
     """明示指定された公式記事を取得し、すべて検証後に下書きCSVを保存する。"""
     if not local_cli and not token:
         raise ValueError("ローカルサーバー専用の認証トークンを設定してください。")
@@ -213,7 +224,7 @@ def summarize_articles(urls: list[str], token: str | None, port: int = 1234, *, 
             result, elapsed = summarize_locally(source, token, port)
         rows.append(make_article_row(article, result, elapsed, source))
         print(f"{article.published} の要約完了: {elapsed:.2f}秒（未確認）")
-    save_article_drafts(articles, rows)
+    save_article_drafts(articles, rows, output_dir)
     return rows
 
 
@@ -221,14 +232,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("notes", type=Path, nargs="?", help="公式記事を確認して手動で作成した英文メモ")
     parser.add_argument("--article", action="append", choices=APPROVED_ARTICLES, help="許可確認済みの記事URL（複数指定可）")
-    parser.add_argument("--all-approved", action="store_true", help="確認済みの3記事を取得して要約する")
+    parser.add_argument("--all-approved", action="store_true", help="許可確認済みの全記事を取得して要約する")
     parser.add_argument("--local-cli", action="store_true", help="公開記事だけをLM Studio公式CLIで要約（HTTP認証情報不要）")
+    parser.add_argument("--output-dir", type=Path, help="記事の出力先（例: data/.article-chrome-retest）")
     parser.add_argument("--port", type=int, default=1234, help="ローカルサーバーのポート番号")
     args = parser.parse_args()
     if sum(bool(value) for value in (args.notes, args.article, args.all_approved)) != 1:
         parser.error("英文メモ、--article、--all-approved のいずれかを指定してください。")
     if args.notes and args.local_cli:
         parser.error("--local-cli は許可確認済みの公開記事だけに使用できます。")
+    if args.notes and args.output_dir is not None:
+        parser.error("--output-dir は記事URLを指定した場合に使用できます。")
     try:
         token = None
         if not args.local_cli:
@@ -242,8 +256,9 @@ def main() -> int:
             print(f"下書きを保存しました（未確認）。処理時間: {elapsed:.2f}秒\n{DRAFT_PATH}")
         else:
             urls = list(APPROVED_ARTICLES) if args.all_approved else args.article
-            rows = summarize_articles(urls, token, args.port, local_cli=args.local_cli)
-            print(f"未確認の要約 {len(rows)}件を保存しました。\n{ARTICLE_DRAFT_PATH}")
+            rows = summarize_articles(urls, token, args.port, local_cli=args.local_cli, output_dir=args.output_dir)
+            draft_path = ARTICLE_DRAFT_PATH if args.output_dir is None else args.output_dir / ARTICLE_DRAFT_PATH.name
+            print(f"未確認の要約 {len(rows)}件を保存しました。\n{draft_path}")
     except requests.RequestException:
         print("記事またはローカルサーバーに接続できないか、応答時間を超えました。", file=sys.stderr)
         return 1

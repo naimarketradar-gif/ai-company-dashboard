@@ -6,6 +6,7 @@ import fcntl
 from pathlib import Path
 import re
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
@@ -14,15 +15,30 @@ import requests
 
 
 HOST = "https://hacks.mozilla.org"
-ROBOTS_URL = f"{HOST}/robots.txt"
+CHROME_HOST = "https://developer.chrome.com"
 RSS_URL = f"{HOST}/feed/"
-TERMS_URL = "https://www.mozilla.org/en-US/about/legal/terms/mozilla/"
 LICENSE_URL = "https://creativecommons.org/licenses/by-sa/3.0/"
 USER_AGENT = "KijiOru/1.0 (personal learning; manual requests)"
 MIN_DELAY = 10
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_ARTICLE_BYTES = 24000
 REQUEST_LOCK_PATH = Path(__file__).resolve().parent / "data" / ".article-fetch.lock"
+
+
+@dataclass(frozen=True)
+class ArticleSite:
+    company: str
+    license_url: str
+    title_selector: str
+    body_selector: str
+
+
+SITES = {
+    HOST: ArticleSite("Mozilla", LICENSE_URL, "h1.post__title", "article.post"),
+    CHROME_HOST: ArticleSite("Google", "https://creativecommons.org/licenses/by/4.0/",
+                            "h1.devsite-page-title", ".devsite-article-body"),
+}
+ROBOTS_URLS = {f"{host}/robots.txt" for host in SITES}
 # 各記事の本文利用条件と発表日・著者を個別に確認したものだけを登録する。
 APPROVED_ARTICLES = {
     f"{HOST}/2026/05/behind-the-scenes-hardening-firefox/": (
@@ -32,6 +48,12 @@ APPROVED_ARTICLES = {
         "2024-05-31", "Tarek Ziadé",
     ),
     f"{HOST}/2023/11/introducing-llamafile/": ("2023-11-29", "Stephen Hood"),
+    f"{CHROME_HOST}/blog/gemini-nano-cpu-support": (
+        "2025-10-01", "Elizabeth Sweeny, François Beaufort, Austin Sullivan",
+    ),
+    f"{CHROME_HOST}/blog/chrome-at-io26": (
+        "2026-05-19", "Parisa Tabriz, Paul Kinlan, Natalia Gvak, Bradford Lee",
+    ),
 }
 
 
@@ -43,11 +65,12 @@ class Article:
     title: str
     text: str
     license_url: str = LICENSE_URL
+    company: str = "Mozilla"
 
 
 def download(session: requests.Session, url: str, content_types: set[str]) -> bytes:
     """許可済みの固定URLへ一度だけ接続し、制限や異常があれば中断する。"""
-    if url not in {ROBOTS_URL, RSS_URL, *APPROVED_ARTICLES}:
+    if url not in ROBOTS_URLS and url != RSS_URL and url not in APPROVED_ARTICLES:
         raise ValueError("取得許可を確認していないURLです。")
     session.cookies.clear()
     deadline = monotonic() + 35
@@ -55,6 +78,8 @@ def download(session: requests.Session, url: str, content_types: set[str]) -> by
                      stream=True, allow_redirects=False) as response:
         if response.status_code != 200:
             raise ValueError(f"取得に失敗しました（HTTP {response.status_code}）。再試行せず中断します。")
+        if re.search(r"\bnoai\b", response.headers.get("X-Robots-Tag", ""), re.I):
+            raise ValueError("応答ヘッダーの利用制限に従い、取得を中断します。")
         content_type = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if content_type not in content_types:
             raise ValueError("想定した応答形式ではありません。")
@@ -77,6 +102,10 @@ def fetch_pages(urls: list[str]) -> list[bytes]:
         raise ValueError("許可済みのURLを重複なく1〜3件指定してください。")
     if any(url not in {RSS_URL, *APPROVED_ARTICLES} for url in urls):
         raise ValueError("取得許可を確認していないURLです。")
+    hosts = {urlsplit(url).netloc for url in urls}
+    if len(hosts) != 1:
+        raise ValueError("一度に同じホストのURLのみ指定してください。")
+    robots_url = f"https://{hosts.pop()}/robots.txt"
     # 同時に実行した場合も同じホストへの取得間隔を保つ。
     with REQUEST_LOCK_PATH.open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -101,7 +130,7 @@ def fetch_pages(urls: list[str]) -> list[bytes]:
                 lock.flush()
                 return download(session, url, content_types)
 
-            robots_text = get(ROBOTS_URL, {"text/plain"}, MIN_DELAY).decode("utf-8-sig")
+            robots_text = get(robots_url, {"text/plain"}, MIN_DELAY).decode("utf-8-sig")
             rules = RobotFileParser()
             rules.parse(robots_text.splitlines())
             if any(not rules.can_fetch(USER_AGENT, url) for url in urls):
@@ -122,29 +151,52 @@ def extract_article(url: str, html: bytes) -> Article:
     """記事本文だけを取り出す。ライセンス表示や本文が確認できない場合は中断する。"""
     if url not in APPROVED_ARTICLES:
         raise ValueError("取得許可を確認していない記事です。")
+    site = SITES[f"https://{urlsplit(url).netloc}"]
     soup = BeautifulSoup(html, "html.parser")
-    license_links = soup.find_all("a", href=True)
-    if not any(link["href"].rstrip("/") in {LICENSE_URL.rstrip("/"), LICENSE_URL.replace("https://", "http://").rstrip("/")} for link in license_links):
-        raise ValueError("記事のCC BY-SAライセンス表示を確認できません。")
-    title = soup.select_one("h1.post__title")
-    body = soup.select_one("article.post")
+    for directive in soup.find_all("meta", attrs={"name": re.compile(r"^(robots|googlebot)$", re.I)}):
+        if re.search(r"\bnoai\b", directive.get("content", ""), re.I):
+            raise ValueError("ページの利用制限に従い、本文の利用を中断します。")
+    license_path = site.license_url.split("://", 1)[1].rstrip("/")
+    notice = soup.find("a", href=re.compile(r"^https?://" + re.escape(license_path) + r"/?$"))
+    if notice is None:
+        raise ValueError("記事のCreative Commonsライセンス表示を確認できません。")
+    title = soup.select_one(site.title_selector)
+    body = soup.select_one(site.body_selector)
     if title is None or body is None:
         raise ValueError("記事の見出し・本文を確認できません。")
-    # 本文中の埋め込み、コード例、表、画像、広告などを除き、説明文だけを残す。
-    for unwanted in body.select("script, style, nav, aside, footer, form, iframe, figure, video, audio, pre, table, .advertisement, .ad, .social-share, .about"):
+    if notice in body.descendants and (license_paragraph := notice.find_parent("p")):
+        license_paragraph.decompose()
+    # 本文中の埋め込み、コード例、表、画像、著者紹介などを除き、説明文だけを残す。
+    for unwanted in body.select(
+        "script, style, nav, aside, footer, form, iframe, figure, video, audio, pre, table, "
+        ".advertisement, .ad, .social-share, .about, .dcc-authors, .wd-pubdates"
+    ):
         unwanted.decompose()
+    for control in title.select("devsite-bookmark-button, button, [aria-hidden='true'], [data-nosnippet]"):
+        control.decompose()
     blocks = body.select("p, h2, h3, h4, li")
     text = "\n".join(block.get_text(" ", strip=True) for block in blocks if block.find_parent("li") is None)
     text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
     if len(text) < 100 or len(text.encode("utf-8")) > MAX_ARTICLE_BYTES:
         raise ValueError("本文が空、短すぎる、または要約用の長さ上限を超えています。")
     published, author = APPROVED_ARTICLES[url]
-    return Article(url, published, author, title.get_text(" ", strip=True), text)
+    heading = title.get_text(" ", strip=True).replace("\ufeff", "")
+    if not heading:
+        raise ValueError("記事の見出しが空です。")
+    return Article(url, published, author, heading, text, site.license_url, site.company)
 
 
 def fetch_articles(urls: list[str]) -> list[Article]:
-    pages = fetch_pages(urls)
-    return [extract_article(url, html) for url, html in zip(urls, pages)]
+    if not urls or len(set(urls)) != len(urls) or any(url not in APPROVED_ARTICLES for url in urls):
+        raise ValueError("許可済みの記事URLを重複なく指定してください。")
+    grouped = {}
+    for url in urls:
+        grouped.setdefault(urlsplit(url).netloc, []).append(url)
+    articles = {}
+    for site_urls in grouped.values():
+        pages = fetch_pages(site_urls)
+        articles.update((url, extract_article(url, page)) for url, page in zip(site_urls, pages))
+    return [articles[url] for url in urls]
 
 
 def inspect_rss(payload: bytes) -> dict[str, int]:
