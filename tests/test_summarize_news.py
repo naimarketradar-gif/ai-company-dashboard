@@ -6,7 +6,7 @@ import unittest
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-from fetch_article import APPROVED_ARTICLES, Article
+from fetch_article import APPROVED_ARTICLES, CHROME_HOST, SITES, Article
 from summarize_news import MODEL, MAX_INPUT_BYTES, check_numbers, read_fact_notes, save_draft, summarize_articles, summarize_locally, summarize_with_cli, validate_summary
 
 
@@ -119,6 +119,26 @@ class SummaryTests(unittest.TestCase):
                 with patch("summarize_news.summarize_locally", side_effect=ValueError("invalid")), self.assertRaises(ValueError):
                     summarize_articles([url], "test-local-token")
                 self.assertEqual(target.read_bytes(), before)
+
+    def test_separate_article_output_preserves_existing_csv_and_sources(self):
+        site = SITES[CHROME_HOST]
+        url = f"{CHROME_HOST}/blog/gemini-nano-cpu-support"
+        article = Article(url, "2025-10-01", "Author", "Title", "271 devices.", site.license_url, site.company)
+        with TemporaryDirectory() as folder:
+            base = Path(folder)
+            existing = [base / "article_summaries.csv", base / "article_sources.json", base / "news.csv"]
+            for path in existing:
+                path.write_bytes(b"existing")
+            retest = base / ".article-retest"
+            with patch("summarize_news.fetch_articles", return_value=[article]), patch("summarize_news.summarize_with_cli", return_value=(sample_summary(), 1.0)), patch("summarize_news.ARTICLE_DRAFT_PATH", existing[0]), patch("summarize_news.ARTICLE_SOURCE_PATH", existing[1]):
+                summarize_articles([url], None, local_cli=True, output_dir=retest)
+            self.assertTrue(all(path.read_bytes() == b"existing" for path in existing))
+            with (retest / existing[0].name).open(encoding="utf-8-sig", newline="") as file:
+                row = next(csv.DictReader(file))
+            self.assertEqual(row["企業"], "Google")
+            self.assertEqual(row["公式URL"], url)
+            self.assertEqual(json.loads(row["重要な数値・条件"])[0]["value"], "271")
+            self.assertTrue((retest / existing[1].name).is_file())
 
 
 if __name__ == "__main__":

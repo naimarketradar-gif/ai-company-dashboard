@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
-from fetch_article import APPROVED_ARTICLES, LICENSE_URL, RSS_URL, extract_article, fetch_pages, inspect_rss, download
+from fetch_article import APPROVED_ARTICLES, CHROME_HOST, LICENSE_URL, RSS_URL, SITES, extract_article, fetch_pages, inspect_rss, download
 
 
 class ArticleTests(unittest.TestCase):
@@ -36,6 +36,25 @@ class ArticleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     fetch_pages(urls)
             session.assert_not_called()
+
+    def test_chrome_article_uses_own_robots_license_and_body(self):
+        url = f"{CHROME_HOST}/blog/gemini-nano-cpu-support"
+        license_url = SITES[CHROME_HOST].license_url
+        html = (f'<h1 class="devsite-page-title">Title<span data-nosnippet>Save</span></h1>'
+                f'<p>Outside body</p><div class="devsite-article-body"><div class="dcc-authors"><p>Author links</p></div>'
+                f'<p class="wd-pubdates">Metadata date</p><p>{"Verified fact. " * 10}</p>'
+                f'<p>License notice <a href="{license_url}">CC BY</a></p></div>').encode()
+        with patch("fetch_article.download", side_effect=[b"User-agent: *\nDisallow:\n", html]) as get, patch("fetch_article.sleep"):
+            page, = fetch_pages([url])
+            self.assertEqual(get.call_args_list[0].args[1], f"{CHROME_HOST}/robots.txt")
+        article = extract_article(url, page)
+        self.assertEqual((article.company, article.title, article.license_url), ("Google", "Title", license_url))
+        self.assertNotIn("Outside body", article.text)
+        self.assertNotIn("License notice", article.text)
+        self.assertNotIn("Author links", article.text)
+        self.assertNotIn("Metadata date", article.text)
+        with self.assertRaisesRegex(ValueError, "利用制限"):
+            extract_article(url, b'<meta name="robots" content="noai">' + page)
 
     def test_robots_disallows_and_crawl_delay(self):
         robots = b"User-agent: *\nDisallow: /2026/\n"
